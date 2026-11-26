@@ -759,10 +759,12 @@ static void appJitterTick()
 
 // 3.0.0: Legacy right-wheel PRESS DND runtime gate — the single-CAN twin of
 // the dual-CAN 6.1.0-beta.12 t2canRightWheelPressTick. The engine rides the
-// native 0x045 stream, so it is gated on bus connectivity and its own switch
-// only: the FSD-injection master switch, the defense master switch and the
-// vehicle-OTA flag are deliberately absent (the TX split). The press frames
-// themselves go out in mcpDashOnFrame, one beat behind the native frame.
+// native 0x045 stream. Its runtime gate is five conditions — bus online,
+// Legacy vehicle, anti-jerk procedure not running, Abort Guard not latched,
+// CAN transmitter ready — plus the engine's own switch. The FSD-injection
+// master switch, the defense master switch and the vehicle-OTA flag are
+// deliberately absent (the TX split). The press frames themselves go out in
+// mcpDashOnFrame, one beat behind the native frame.
 // This tick is the single writer of setRuntimeAllowed().
 static void appRightWheelPressTick()
 {

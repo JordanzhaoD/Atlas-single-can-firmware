@@ -496,6 +496,8 @@ void test_ap_drop_mid_episode_ends_it()
     p.onDasStatus(1, 3, 1100);
     TEST_ASSERT_FALSE(p.onNative045(kIdleD, 8, 1150, out));
     TEST_ASSERT_EQUAL_STRING("ap_inactive", p.diag.blockedReason);
+    TEST_ASSERT_EQUAL_STRING("idle", p.diag.sequenceState);
+    TEST_ASSERT_EQUAL_UINT8(0, p.diag.pressesThisEpisode);
     const uint32_t S = DashLegacyWheel045Press::kWarningSettleMs;
     p.onDasStatus(6, 1, 1100 + S + 50);
     p.onDasStatus(6, 3, 1100 + S + 100);

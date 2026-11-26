@@ -88,6 +88,11 @@ class RightWheelPressContractTests(unittest.TestCase):
         self.assertIn("dashRightWheelPressCtrl.recordTxResult(ok,", rx)
         self.assertLess(rx.index("if (f.id == 921"), rx.index("dashRightWheelPressCtrl.onDasStatus("))
         self.assertIn("dashRightWheelPressCtrl.onDasStatus(apState, handsState,", rx)
+        self.assertIn("if (dashRightWheelPressCtrl.onNative045(f.data, f.dlc, "
+                      "static_cast<uint32_t>(now), press)) { CanFrame out = f; "
+                      "memcpy(out.data, press, 8); const bool ok = dashDriver && "
+                      "dashDriver->send(out); dashRightWheelPressCtrl.recordTxResult(ok, "
+                      "static_cast<uint32_t>(now)); }", " ".join(rx.split()))
 
     def test_tick_gate_chain_is_the_tx_split(self) -> None:
         tick = _function_body(self.main, "static void appRightWheelPressTick()")
@@ -111,10 +116,23 @@ class RightWheelPressContractTests(unittest.TestCase):
         for code in ("bus_offline", "not_legacy", "jitter_active", "abort_guard", "twai_unavailable"):
             with self.subTest(code=code):
                 self.assertIn(f'"{code}"', tick)
+        # Each gate code follows its own condition, and nothing else in between.
+        for condition, code in (("if (!canOnline)", "bus_offline"),
+                                ("else if (!dashLegacyHandlerActive())", "not_legacy"),
+                                ("else if (dashJitterCtrl.procedureActive())", "jitter_active"),
+                                ("abortLatched = true;", "abort_guard"),
+                                ("if (twai->snapshotDiag().state != DashTwaiState::Running)",
+                                 "twai_unavailable")):
+            with self.subTest(code=code):
+                after = tick[tick.index(condition) + len(condition):]
+                self.assertEqual(f'block = "{code}";', after.strip().splitlines()[0].strip())
+        self.assertIn("setRuntimeAllowed(block == nullptr)", tick)
 
     def test_abort_guard_block_is_recorded_only_when_a_press_was_due(self) -> None:
         tick = _function_body(self.main, "static void appRightWheelPressTick()")
         self.assertIn("warningLive && !s_abortBlockRecorded", tick)
+        self.assertIn("if (abortLatched && warningLive && !s_abortBlockRecorded)", tick)
+        self.assertIn("s_abortBlockRecorded = abortLatched && warningLive;", tick)
         self.assertIn("recordBlock(DashAbortGuardBlockPath::Legacy045WheelPress)", tick)
         # "A press was due" also requires an engine that could act at all.
         order = [tick.index(term) for term in (
@@ -136,26 +154,44 @@ class RightWheelPressContractTests(unittest.TestCase):
     def test_status_emits_the_engine_diagnostic_object(self) -> None:
         start = self.dash.index('"rightWheelPressDiag":{"enabled":')
         block = self.dash[start:self.dash.index("}", start)]
-        emitted = {"enabled"} | set(re.findall(r',"([A-Za-z0-9_]+)":', block))
-        self.assertEqual(sorted(EMITTED_KEYS), sorted(emitted))
+        # Spec §5.4 order: the 23 dual-CAN keys, then this repo's runtimeBlock.
+        ordered = ("enabled", "disarmed", "handsState", "pressed", "txFail", "echoSuppressed",
+                   "actionFrameSkipped", "disarmHeals", "apState", "warningActive", "apActive",
+                   "dasStatusSeen", "runtimeAllowed", "pressInFlight", "warningEpisodes",
+                   "pressesThisEpisode", "maxPressesPerEpisode", "sequenceState", "native045Seen",
+                   "native045AgeMs", "nativeCounter", "dasStatusAgeMs", "blockedReason",
+                   "runtimeBlock")
+        self.assertEqual(EMITTED_KEYS, set(ordered))
+        self.assertEqual(list(ordered), ["enabled"] + re.findall(r',"([A-Za-z0-9_]+)":', block))
 
     # ── switch: storage, API, settings backup ────────────────────────────
 
     def test_switch_persists_under_its_own_key_and_defaults_off(self) -> None:
         self.assertIn("static bool dashRightWheelPressEnabled = false;", self.dash)
-        self.assertIn('prefs.putBool("def_rwp", dashRightWheelPressEnabled);', self.dash)
+        m = re.search(r'prefs\.putBool\("([^"]+)", dashRightWheelPressEnabled\);', self.dash)
+        self.assertIsNotNone(m)
+        self.assertEqual("def_rwp", m.group(1))
+        self.assertLessEqual(len(m.group(1)), 15)
         self.assertIn('dashRightWheelPressEnabled = prefs.getBool("def_rwp", false);', self.dash)
-        self.assertLessEqual(len("def_rwp"), 15)
 
     def test_switch_is_exposed_on_defense_config(self) -> None:
         self.assertIn(',\\"right_wheel_press\\":', self.dash)
-        handler = self.dash[self.dash.index("static void handleDefenseConfig()"):]
+        start = self.dash.index("static void handleDefenseConfig()")
+        head = self.dash[start:self.dash.index("const bool hasNagModeArg", start)]
+        lines = [line.strip() for line in head.splitlines()]
+        jitter = lines.index('server.hasArg("jitter") ||')
+        self.assertEqual('server.hasArg("right_wheel_press") ||', lines[jitter + 1])
+        handler = self.dash[start:]
         self.assertIn('server.hasArg("right_wheel_press")', handler)
         self.assertIn('dashRightWheelPressEnabled = dashArgTruthy(server.arg("right_wheel_press"));', handler)
 
     def test_switch_round_trips_through_settings_export_and_import(self) -> None:
         self.assertIn(',\\"rightWheelPress\\":', self.dash)
         self.assertIn('p.putBool("def_rwp", defense["rightWheelPress"].as<bool>());', self.dash)
+        self.assertIn("bool storedRightWheelPress = dashRightWheelPressEnabled;", self.dash)
+        self.assertIn('storedRightWheelPress = p.getBool("def_rwp", dashRightWheelPressEnabled);', self.dash)
+        self.assertIn('j += ",\\"rightWheelPress\\":" + String(storedRightWheelPress ? "true" : "false");',
+                      self.dash)
         # A backup from an older version simply lacks the key: nothing happens.
         self.assertIn('if (defense["rightWheelPress"].is<bool>())', self.dash)
 
@@ -164,13 +200,21 @@ class RightWheelPressContractTests(unittest.TestCase):
     def test_bit27_clone_is_gone(self) -> None:
         self.assertFalse((ROOT / "include/dash_legacy_045_bit27_clone.h").exists())
         self.assertFalse((ROOT / "test/test_native_legacy_045_bit27_clone").exists())
-        for name, text in (("dash", self.dash), ("main", self.main), ("handlers", self.handlers)):
+        for name, text in (("dash", self.dash), ("main", self.main), ("handlers", self.handlers),
+                           ("abort_guard", self.abort_guard)):
             with self.subTest(file=name):
                 self.assertNotIn("Clone27", text)
                 self.assertNotIn("clone27", text)
+                code_only = re.sub(r"//[^\n]*", "", text)
+                self.assertIsNone(re.search(r"bit27|clone27", code_only, re.I))
         self.assertNotIn("native_legacy_045_bit27_clone", self.ini)
         self.assertNotIn("native_legacy_045_bit27_clone", self.tests_yml)
         self.assertIn('prefs.remove("def_c27");', self.dash)
+        self.assertEqual(1, self.dash.count('"def_c27"'))
+        self.assertNotIn('getBool("def_c27"', self.dash)
+        self.assertNotIn('putBool("def_c27"', self.dash)
+        load = _function_body(self.dash, "static void dashLoadPrefs()")
+        self.assertIn('prefs.remove("def_c27");', load)
 
     # ── retired: 0x045 stalk NAG ─────────────────────────────────────────
 
@@ -181,12 +225,17 @@ class RightWheelPressContractTests(unittest.TestCase):
             with self.subTest(file=name):
                 for token in ("StalkNag", "stalkNag", "legacyStalk"):
                     self.assertNotIn(token, text)
-        # The key name itself survives in exactly one line: the one-time wipe.
+        # The key name survives in exactly one line of the dashboard source: the
+        # one-time wipe. (The comment line above it spells "stalk NAG" with a
+        # space, so it does not count.)
         for token in ('putBool("stalk_nag"', 'getBool("stalk_nag"',
                       '\\"stalk_nag\\"', 'server.hasArg("stalk_nag")'):
             with self.subTest(token=token):
                 self.assertNotIn(token, self.dash)
         self.assertIn('prefs.remove("stalk_nag");', self.dash)
+        self.assertEqual(1, self.dash.count("stalk_nag"))
+        load = _function_body(self.dash, "static void dashLoadPrefs()")
+        self.assertIn('prefs.remove("stalk_nag");', load)
         self.assertNotIn("stalk_nag", self.simulator)
         self.assertNotIn("native_legacy_stalk_nag", self.ini)
         self.assertNotIn("native_legacy_stalk_nag", self.tests_yml)
@@ -221,9 +270,20 @@ class RightWheelPressContractTests(unittest.TestCase):
         self.assertIn("paintEngBar('rp-gate-bar','rp-gate-text'", self.ui)
 
     def test_gate_bar_shows_the_gate_before_other_states(self) -> None:
-        bar = self._grid_region()[self._grid_region().index("if(!rp.enabled) paintEngBar"):]
+        region = self._grid_region()
+        first = "if(!rp.enabled) paintEngBar("
+        last = "else paintEngBar('rp-gate-bar','rp-gate-text','eng-ok','右滚轮按压免打扰：运行中','');"
+        bar = region[region.index(first):region.index(last) + len(last)]
         self.assertLess(bar.index("rp.runtimeBlock"), bar.index("rp.disarmed"))
         self.assertLess(bar.index("rp.disarmed"), bar.index("rp.pressInFlight"))
+        # Exactly five states, in priority order: off, gate, disarmed, held, ok.
+        calls = [m.start() for m in re.finditer(r"paintEngBar\(", bar)]
+        self.assertEqual(5, len(calls))
+        for index, condition in enumerate(("!rp.enabled", "rp.runtimeBlock", "rp.disarmed",
+                                          "rp.pressInFlight")):
+            with self.subTest(condition=condition):
+                self.assertIn(condition, bar[calls[index - 1] if index else 0:calls[index]])
+        self.assertIn("'eng-ok',", bar[calls[4]:])
 
     def test_every_gate_code_has_a_chinese_name(self) -> None:
         gate_map = re.search(r"var GATE_TEXT=\{(.*?)\};", self.ui, re.S).group(1)

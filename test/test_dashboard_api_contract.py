@@ -2073,9 +2073,10 @@ class DashboardApiContractTests(unittest.TestCase):
         # Sanity: the removed nag toggle must NOT be present (guarded elsewhere too).
         self.assertNotIn('id="def-epnag-tgl"', body)
 
-    def test_phase3_defense_ui_explains_independent_nag(self) -> None:
-        self.assertNotIn("0x045 拨杆 NAG", self.ui)
-        self.assertNotIn("检测到 AP 6→1 且 Hands=3", self.ui)
+    def test_phase3_defense_ui_no_longer_offers_the_stalk_nag(self) -> None:
+        for surface in (self.ui, self.ui_gen):
+            self.assertNotIn("0x045 拨杆 NAG", surface)
+            self.assertNotIn("检测到 AP 6→1 且 Hands=3", surface)
         self.assertNotIn('id="def-bionic-tgl"', self.ui)
 
     def test_phase3_defense_js_saves_dnd_params(self) -> None:

@@ -914,7 +914,9 @@ static void mcpDashOnFrame(const CanFrame &f)
         // 3.0.0: Legacy right-wheel PRESS DND. The press frame goes out HERE,
         // one beat behind the native frame it rides. The frame count and the
         // frame log are not touched: the driver's onSendFrame hook
-        // (mcpDashOnTxFrame) already does both.
+        // (mcpDashOnTxFrame) already does both. The same hook also re-arms
+        // the single-slot write probe, so during a nag the "last write" panel
+        // shows a press frame.
         if (f.dlc >= 8)
         {
             uint8_t press[8];

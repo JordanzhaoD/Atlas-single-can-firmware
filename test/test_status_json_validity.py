@@ -120,8 +120,13 @@ class DeployedBlobContractTests(unittest.TestCase):
         cls.blob = _decompress_blob()
 
     def test_right_wheel_press_block_is_in_the_blob_above_the_nag_cards(self) -> None:
-        for token in ("def-right-press-tgl", "rp-gate-bar", "rp-gate-text", "rp-blocked-reason"):
-            self.assertIn(token, self.blob)
+        for token in ("def-right-press-tgl", "rp-gate-bar", "rp-gate-text", "rp-hands-state",
+                      "rp-native-045", "rp-sequence-state", "rp-click-counts", "rp-echo-state",
+                      "rp-episode-state", "rp-blocked-reason"):
+            with self.subTest(token=token):
+                self.assertIn(token, self.blob)
+        self.assertNotIn("def-clone27-tgl", self.blob)
+        self.assertNotIn("def-stalk-nag-tgl", self.blob)
         self.assertLess(self.blob.index("def-right-press-tgl"), self.blob.index("nag-mode-select"))
 
 

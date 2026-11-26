@@ -2661,8 +2661,9 @@ var GATE_TEXT={
 function gateText(code){ if(!code) return '--'; var k=String(code); return GATE_TEXT.hasOwnProperty(k)?T(GATE_TEXT[k]):k; }
 function paintEngBar(barId,textId,cls,text,code){
   var bar=$(barId); if(!bar) return;
+  var txt=$(textId); if(!txt) return;
   bar.className='eng-status '+cls;
-  $(textId).innerHTML=code?T(text)+' <code>'+code+'</code>':T(text);
+  txt.innerHTML=code?T(text)+' <code>'+escHtml(code)+'</code>':T(text);
 }
 
 function updateDefensePage(d){
@@ -2716,7 +2717,7 @@ function updateDefensePage(d){
   setText('nag-hos-result',(nag.lastHosBefore!==undefined?nag.lastHosBefore:'--')+'→'+(nag.lastHosAfter!==undefined?nag.lastHosAfter:'--')+' · now '+(nag.handsOnState!==undefined?nag.handsOnState:'--'));
   setText('nag-outcome',(nag.replaySuccesses||0)+' / '+(nag.replayFailures||0)+' / '+(nag.counterCollisions||0)+(nag.lateWindowMissed?(' · missed '+nag.lateWindowMissed):''));
   var rp=d.rightWheelPressDiag||{};
-  setText('rp-hands-state',rp.dasStatusSeen?('AP'+(rp.apState!=null?rp.apState:'--')+' · '+T('手部')+(rp.handsState!=null?rp.handsState:'--')+' · '+(rp.warningActive?T('告警'):T('等待'))+(rp.disarmed?(' · '+T('已解除')):((rp.enabled&&!rp.runtimeAllowed&&rp.runtimeBlock)?(' · '+T('闸门拦截')):''))):T('等待 0x399'));
+  setText('rp-hands-state',rp.dasStatusSeen?('AP'+(rp.apState!=null?rp.apState:'--')+' · '+T('手部')+(rp.handsState!=null?rp.handsState:'--')+' · '+(rp.warningActive?T('告警'):T('等待'))+(rp.disarmed?(' · '+T('已解除')):'')+(rp.enabled&&!rp.runtimeAllowed&&rp.runtimeBlock?(' · '+T('闸门拦截')):'')):T('等待 0x399'));
   setText('rp-native-045',rp.native045Seen?((rp.native045AgeMs||0)+' ms · C'+Number(rp.nativeCounter||0).toString(16).toUpperCase()):T('等待原生 0x045'));
   setText('rp-sequence-state',(rp.sequenceState||'idle')+' / '+(rp.pressesThisEpisode||0)+' / '+(rp.maxPressesPerEpisode!=null?rp.maxPressesPerEpisode:6));
   setText('rp-click-counts',(rp.pressed||0)+' / '+(rp.pressInFlight?1:0)+' / '+(rp.txFail||0));
