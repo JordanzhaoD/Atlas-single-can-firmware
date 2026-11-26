@@ -1659,6 +1659,7 @@ static void dashSavePrefs()
     // v1.19 JITTER 8.3.6 procedure persisted switch (default off). The
     // v1.18 coordinator's "apr_on" key is no longer written.
     prefs.putBool("jtr_on", dashJitterEnabled);
+    prefs.putBool("def_rwp", dashRightWheelPressEnabled);
     prefs.putBool("stalk_nag", dashLegacyStalkNagSwitch);
     prefs.putBool("def_c27", dashClone27Dnd);
     prefs.putBool("sp_auto", dashSpeedProfileAuto);
@@ -1879,6 +1880,7 @@ static void dashLoadPrefs()
     // The persisted JITTER switch alone never arms the procedure —
     // dashApplyRuntimeState() still requires the AP injection gate open.
     dashJitterEnabled = prefs.getBool("jtr_on", false);
+    dashRightWheelPressEnabled = prefs.getBool("def_rwp", false);
     dashLegacyStalkNagSwitch = prefs.getBool("stalk_nag", false);
     dashClone27Dnd = prefs.getBool("def_c27", false);
     dashSpeedProfileAuto = prefs.getBool("sp_auto", true);
@@ -4070,6 +4072,8 @@ static String dashDefenseConfigJson()
     // the top-level jitter object on /status).
     j += ",\"jitter\":";
     j += dashJitterEnabled ? "true" : "false";
+    j += ",\"right_wheel_press\":";
+    j += dashRightWheelPressEnabled ? "true" : "false";
     // v1.20.10: dedicated Legacy 0x045 stalk-resume switch state.
     j += ",\"stalk_nag\":";
     j += dashLegacyStalkNagSwitch ? "true" : "false";
@@ -4113,6 +4117,7 @@ static void handleDefenseConfig()
         server.hasArg("nag_torque_tamper") ||
         server.hasArg("abort_guard") ||
         server.hasArg("jitter") ||
+        server.hasArg("right_wheel_press") ||
         server.hasArg("stalk_nag") ||
         server.hasArg("clone27_dnd") ||
         server.hasArg("legacy_045_bit27_clone") ||
@@ -4171,6 +4176,8 @@ static void handleDefenseConfig()
         // only with the AP injection gate open — fail-closed).
         if (server.hasArg("jitter"))
             dashJitterEnabled = dashArgTruthy(server.arg("jitter"));
+        if (server.hasArg("right_wheel_press"))
+            dashRightWheelPressEnabled = dashArgTruthy(server.arg("right_wheel_press"));
         // v1.20.10: dedicated Legacy 0x045 stalk-resume switch. Independent
         // of nag_mode; dashApplyRuntimeState() below routes Legacy to 0x045
         // (and yields the 0x370 late echo) only while this is on.
@@ -6806,6 +6813,7 @@ static void handleSettingsExport()
     uint8_t storedLegacyCustomPctVeryHigh = dashLegacyCustomPctVeryHigh;
     bool storedAbortGuard = dashAbortGuardEnabled;
     bool storedJitter = dashJitterEnabled;
+    bool storedRightWheelPress = dashRightWheelPressEnabled;
     bool storedStalkNag = dashLegacyStalkNagSwitch;
     bool storedClone27Dnd = dashClone27Dnd;
     bool storedLightingEnabled = dashLightingEnabled;
@@ -6894,6 +6902,7 @@ static void handleSettingsExport()
         // v1.18 coordinator key, migrated to "jtr_on" in v1.19.)
         storedAbortGuard = p.getBool("def_ag", dashAbortGuardEnabled);
         storedJitter = p.getBool("jtr_on", dashJitterEnabled);
+        storedRightWheelPress = p.getBool("def_rwp", dashRightWheelPressEnabled);
         storedSpeedNoDisturb = p.getBool("def_nd", dashSpeedNoDisturb);
         storedDndVolume = p.getBool("def_dv", dashDndVolume);
         storedDndSpeed = p.getBool("def_ds", dashDndSpeed);
@@ -7047,6 +7056,7 @@ static void handleSettingsExport()
     // steer-jerk defense family; the 8.3.6 re-request switch takes their slot.
     j += ",\"abortGuard\":" + String(storedAbortGuard ? "true" : "false");
     j += ",\"jitter\":" + String(storedJitter ? "true" : "false");
+    j += ",\"rightWheelPress\":" + String(storedRightWheelPress ? "true" : "false");
     j += ",\"stalkNag\":" + String(storedStalkNag ? "true" : "false");
     j += ",\"clone27Dnd\":" + String(storedClone27Dnd ? "true" : "false");
     j += ",\"speedNoDisturb\":" + String(storedSpeedNoDisturb ? "true" : "false");
@@ -7373,6 +7383,8 @@ static void handleSettingsImport()
             p.putBool("def_ag", defense["abortGuard"].as<bool>());
         if (defense["jitter"].is<bool>())
             p.putBool("jtr_on", defense["jitter"].as<bool>());
+        if (defense["rightWheelPress"].is<bool>())
+            p.putBool("def_rwp", defense["rightWheelPress"].as<bool>());
         if (defense["stalkNag"].is<bool>())
             p.putBool("stalk_nag", defense["stalkNag"].as<bool>());
         if (defense["clone27Dnd"].is<bool>())

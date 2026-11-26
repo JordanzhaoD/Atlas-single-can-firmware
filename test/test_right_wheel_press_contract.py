@@ -139,6 +139,26 @@ class RightWheelPressContractTests(unittest.TestCase):
         emitted = {"enabled"} | set(re.findall(r',"([A-Za-z0-9_]+)":', block))
         self.assertEqual(sorted(EMITTED_KEYS), sorted(emitted))
 
+    # ── switch: storage, API, settings backup ────────────────────────────
+
+    def test_switch_persists_under_its_own_key_and_defaults_off(self) -> None:
+        self.assertIn("static bool dashRightWheelPressEnabled = false;", self.dash)
+        self.assertIn('prefs.putBool("def_rwp", dashRightWheelPressEnabled);', self.dash)
+        self.assertIn('dashRightWheelPressEnabled = prefs.getBool("def_rwp", false);', self.dash)
+        self.assertLessEqual(len("def_rwp"), 15)
+
+    def test_switch_is_exposed_on_defense_config(self) -> None:
+        self.assertIn(',\\"right_wheel_press\\":', self.dash)
+        handler = self.dash[self.dash.index("static void handleDefenseConfig()"):]
+        self.assertIn('server.hasArg("right_wheel_press")', handler)
+        self.assertIn('dashRightWheelPressEnabled = dashArgTruthy(server.arg("right_wheel_press"));', handler)
+
+    def test_switch_round_trips_through_settings_export_and_import(self) -> None:
+        self.assertIn(',\\"rightWheelPress\\":', self.dash)
+        self.assertIn('p.putBool("def_rwp", defense["rightWheelPress"].as<bool>());', self.dash)
+        # A backup from an older version simply lacks the key: nothing happens.
+        self.assertIn('if (defense["rightWheelPress"].is<bool>())', self.dash)
+
 
 if __name__ == "__main__":
     unittest.main()
