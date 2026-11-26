@@ -273,6 +273,15 @@ class RightWheelPressContractTests(unittest.TestCase):
                 with self.subTest(token=token):
                     self.assertNotIn(token, surface)
 
+    # ── release notes ────────────────────────────────────────────────────
+
+    def test_release_notes_section_is_english(self) -> None:
+        start = self.changelog.index(f"## [{self.version}]")
+        section = self.changelog[start:self.changelog.index("\n## [", start + 1)]
+        self.assertGreater(len(section), 400)
+        cjk = any(0x3000 <= ord(ch) <= 0x9FFF or 0xFF00 <= ord(ch) <= 0xFFEF for ch in section)
+        self.assertFalse(cjk, "release notes must be English only")
+
 
 if __name__ == "__main__":
     unittest.main()

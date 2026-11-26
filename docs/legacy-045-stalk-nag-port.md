@@ -1,3 +1,5 @@
+> **Retired in 3.0.0 (2026-11-26).** The 0x045 stalk NAG was removed from the firmware together with the bit27 clone. The Legacy nag defense is now the right-wheel press DND (`include/dash_legacy_wheel_045_press.h`). This document is kept as history only.
+
 # Legacy 0x045 Stalk NAG Port
 
 This source variant ports only the observed Legacy NAG behavior into the

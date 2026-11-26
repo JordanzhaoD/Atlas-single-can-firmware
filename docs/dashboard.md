@@ -15,13 +15,17 @@ The dashboard is organized around three usage surfaces:
 
 ## Waveshare Single-CAN Integrated Controls
 
+### Legacy right-wheel press DND
+
+On Legacy vehicles only, this block clears a hands-on nag by pressing the steering-wheel centre button: with hands-on state 3–6 or 9–10 while the AP state is 3–6 and a nag active, every idle native `0x045` steering-wheel frame is followed by one press frame (the native frame plus the centre button), at most 6 press frames per nag episode, and no release frame because the vehicle's next native frame is the release; each press pops up the centre-button menu on the vehicle's screen, which disappears by itself after about 3–4 s. It is off by default with its own switch on the FSD Guard page (`/defense_config` key `right_wheel_press`) and does not follow the module master switch or the FSD Guard master switch. The status bar and the 7-row diagnostic grid show which of the five states the engine is in (switch off, blocked by a gate, auto-disarmed after TX failures, button held, running) and, when it is held back, which gate holds it (bus offline, not Legacy, anti-jerk procedure running, Abort Guard latched, TWAI not Running). The same data is exposed as `/status.rightWheelPressDiag`, the 23 dual-CAN keys plus `runtimeBlock`, the gate code the CAN task last wrote, empty while the engine may act.
+
 ### Built-in NAG suppression
 
 The persisted selector remains `0..3` for upgrade compatibility, but runtime behavior is selected by the effective vehicle generation:
 
 | Vehicle | Runtime behavior |
 |---|---|
-| Legacy | Any non-zero NAG selection enables the one-shot `0x045` Resume path. It watches `0x399` for the captured warning edge `AP 6→1, Hands=3`, copies a checksum-valid neutral OEM `0x045` frame, sends one Resume action, then one explicit neutral release. The recovery tail only re-arms the latch and never emits another stalk action. |
+| Legacy | Any non-zero NAG selection enables the built-in late human replay: a fresh `0x399` hands-on-state reading triggers cadence-aware late echo frames. The one-shot `0x045` Resume path was removed in 3.0.0. |
 | HW3 | Modes A/B/C retain the corrected upstream behavior. Mode C uses the current `0x399` HOS and `0x129` steering layouts. |
 | HW4 | All built-in NAG modes fail closed to Off. |
 
