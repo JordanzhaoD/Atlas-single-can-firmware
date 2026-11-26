@@ -1,0 +1,83 @@
+"""Contract pins for the 3.0.0 Legacy right-wheel PRESS DND (step 1).
+
+The engine itself is pinned by its native suite (test_native_right_wheel_press).
+This file pins what that suite cannot see: that the engine file is the frozen
+dual-CAN source, where it is wired, what gates it, and what the screen reads.
+Spec: docs/superpowers/specs/2026-11-26-right-wheel-press-dnd-tx-split-design.md
+"""
+import hashlib
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+ENGINE = ROOT / "include" / "dash_legacy_wheel_045_press.h"
+# LILYGO-T-2Can-firmware include/dash_legacy_wheel_045_press.h at 6.1.0-beta.12 (main 9a03670)
+FROZEN_ENGINE_SHA256 = "f1f7deb81303cc98b02ca1addbd0b55a169847fddb565ed8de67835a20ce8278"
+# Keys of the /status rightWheelPressDiag object: the 23 dual-CAN keys + runtimeBlock.
+EMITTED_KEYS = {
+    "enabled", "disarmed", "handsState", "pressed", "txFail", "echoSuppressed",
+    "actionFrameSkipped", "disarmHeals", "apState", "warningActive", "apActive",
+    "dasStatusSeen", "runtimeAllowed", "pressInFlight", "warningEpisodes",
+    "pressesThisEpisode", "maxPressesPerEpisode", "sequenceState", "native045Seen",
+    "native045AgeMs", "nativeCounter", "dasStatusAgeMs", "blockedReason", "runtimeBlock",
+}
+GRID_CELLS = ("rp-hands-state", "rp-native-045", "rp-sequence-state", "rp-click-counts",
+              "rp-echo-state", "rp-episode-state", "rp-blocked-reason")
+
+
+def _read(rel: str) -> str:
+    return (ROOT / rel).read_text(encoding="utf-8")
+
+
+def _function_body(source: str, signature: str) -> str:
+    """Body of the function defined by `signature` (forward declarations skipped)."""
+    offset = 0
+    while True:
+        start = source.index(signature, offset)
+        brace = source.index("{", start)
+        if source[start + len(signature):brace].strip() == "":
+            break
+        offset = start + len(signature)
+    depth = 0
+    for index in range(brace, len(source)):
+        if source[index] == "{":
+            depth += 1
+        elif source[index] == "}":
+            depth -= 1
+            if depth == 0:
+                return source[brace + 1:index]
+    raise AssertionError(f"unbalanced braces after {signature!r}")
+
+
+class RightWheelPressContractTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.dash = _read("include/web/mcp2515_dashboard.h")
+        cls.main = _read("src/main.cpp")
+        cls.handlers = _read("include/handlers.h")
+        cls.abort_guard = _read("include/dash_abort_guard.h")
+        cls.ui = _read("include/web/mcp2515_dashboard_ui.src.h")
+        cls.ui_gen = _read("include/web/mcp2515_dashboard_ui.h")
+        cls.ini = _read("platformio.ini")
+        cls.tests_yml = _read(".github/workflows/tests.yml")
+        cls.simulator = _read("scripts/webui_simulator.py")
+        cls.changelog = _read("CHANGELOG.md")
+        cls.version = _read("VERSION").strip()
+
+    # ── engine file ──────────────────────────────────────────────────────
+
+    def test_engine_file_is_the_frozen_dual_can_source(self) -> None:
+        self.assertEqual(FROZEN_ENGINE_SHA256, hashlib.sha256(ENGINE.read_bytes()).hexdigest())
+
+    def test_engine_file_is_exempt_from_the_lint_job(self) -> None:
+        self.assertIn("':!:include/dash_legacy_wheel_045_press.h'", self.tests_yml)
+
+    def test_native_suite_runs_locally_and_in_ci(self) -> None:
+        self.assertRegex(self.ini, r"(?m)^\[env:native_right_wheel_press\]$")
+        self.assertRegex(self.ini, r"(?m)^test_filter = test_native_right_wheel_press$")
+        self.assertRegex(self.tests_yml, r"(?m)^\s+- native_right_wheel_press\s*$")
+
+
+if __name__ == "__main__":
+    unittest.main()
