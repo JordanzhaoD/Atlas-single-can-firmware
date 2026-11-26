@@ -8,10 +8,10 @@
 #include <stdint.h>
 
 #ifndef DASH_UI_BUILD_ID
-#define DASH_UI_BUILD_ID "3.0.0-rc.1-waveshare_single_can_standalone-acfdbb51ed3d-2026-11-26T14:43:19Z"
+#define DASH_UI_BUILD_ID "3.0.0-rc.1-waveshare_single_can_standalone-6c3428bfb3b4-2026-11-26T15:09:09Z"
 #endif
 #ifndef DASH_UI_BUILD_UTC
-#define DASH_UI_BUILD_UTC "2026-11-26T14:43:19Z"
+#define DASH_UI_BUILD_UTC "2026-11-26T15:09:09Z"
 #endif
 
 #ifndef ESP_PLATFORM
