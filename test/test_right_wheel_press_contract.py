@@ -172,6 +172,33 @@ class RightWheelPressContractTests(unittest.TestCase):
         self.assertNotIn("native_legacy_045_bit27_clone", self.tests_yml)
         self.assertIn('prefs.remove("def_c27");', self.dash)
 
+    # ── retired: 0x045 stalk NAG ─────────────────────────────────────────
+
+    def test_stalk_nag_is_gone(self) -> None:
+        self.assertFalse((ROOT / "include/dash_legacy_stalk_nag.h").exists())
+        self.assertFalse((ROOT / "test/test_native_legacy_stalk_nag").exists())
+        for name, text in (("dash", self.dash), ("handlers", self.handlers)):
+            with self.subTest(file=name):
+                for token in ("StalkNag", "stalkNag", "legacyStalk"):
+                    self.assertNotIn(token, text)
+        # The key name itself survives in exactly one line: the one-time wipe.
+        for token in ('putBool("stalk_nag"', 'getBool("stalk_nag"',
+                      '\\"stalk_nag\\"', 'server.hasArg("stalk_nag")'):
+            with self.subTest(token=token):
+                self.assertNotIn(token, self.dash)
+        self.assertIn('prefs.remove("stalk_nag");', self.dash)
+        self.assertNotIn("stalk_nag", self.simulator)
+        self.assertNotIn("native_legacy_stalk_nag", self.ini)
+        self.assertNotIn("native_legacy_stalk_nag", self.tests_yml)
+        for surface in (self.ui, self.ui_gen):
+            self.assertNotIn("def-stalk-nag-tgl", surface)
+
+    def test_the_handler_ota_mirror_left_with_the_stalk_nag(self) -> None:
+        # The mirror's only reader was the stalk NAG's TX gate; without it the
+        # flag would be written on every frame and read by nobody.
+        self.assertNotIn("vehicleOtaBlocked", self.handlers)
+        self.assertNotIn("vehicleOtaBlocked", self.dash)
+
 
 if __name__ == "__main__":
     unittest.main()

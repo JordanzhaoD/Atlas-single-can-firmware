@@ -1356,14 +1356,6 @@ textarea.inp { resize: vertical; min-height: 60px; font-family: monospace;
       <div class="sel-card" data-value="3" onclick="selectCard('nag-mode-select',3)"><div class="sel-lbl">0x399 + 0x129</div><div class="sel-name">Mode C</div></div>
     </div>
   </div>
-  <div class="setting-row">
-    <div>
-      <div class="setting-name">0x045 拨杆 NAG <span class="exp-badge">Legacy 独立开关</span></div>
-      <div class="setting-desc">Legacy 使用已验证的 0x045 单次 Resume 拨杆；独立于上方模式选择，开启时优先，0x370 三模式临时让位。</div>
-    </div>
-    <label class="tgl"><input type="checkbox" id="def-stalk-nag-tgl" onchange="saveDefenseConfig()"><div class="tgl-track"></div></label>
-  </div>
-  <div class="hint warn">Legacy 0x045 拨杆 NAG：检测到 AP 6→1 且 Hands=3 后，从有效原车 0x045 空挡模板发送一次 Resume，下一帧发送一次空挡释放；同一提醒不会重复触发；OTA / abort 期间丢弃不重试。模式选择（上方）与 HW3：A/B/C 保持上游模式。HW4：关闭。</div>
   <div class="diag-grid" style="margin-top:10px">
     <div class="diag-item"><span class="lbl">NAG 路由</span><span class="v-warn" id="nag-route">--</span></div>
     <div class="diag-item"><span class="lbl">0x370 RX / Routed</span><span class="v-info" id="nag-rx-route">0 / 0</span></div>
@@ -2683,7 +2675,6 @@ async function loadDefenseConfig(){
   var tgl=$('hw3-slew-tgl');
   if(tgl)tgl.checked=!!d.slew_rate_enabled;
   var master=$('def-master-tgl'); if(master)master.checked=!!d.enabled;
-  var snTgl=$('def-stalk-nag-tgl');if(snTgl)snTgl.checked=!!d.stalk_nag;
   var c27Tgl=$('def-clone27-tgl');if(c27Tgl)c27Tgl.checked=!!d.clone27_dnd;
   var bio=$('def-bionic-tgl');if(bio)bio.checked=!!d.bionic_steering;
   var bioRisk=$('def-bionic-risk');if(bioRisk)bioRisk.style.display=!!d.bionic_steering?'block':'none';
@@ -3008,7 +2999,6 @@ async function saveDefenseConfig(){
   var ntt=$('def-ntt-tgl');
   var ag=$('abort-guard-toggle');
   var jtTgl=$('def-jitter-tgl');
-  var snTgl=$('def-stalk-nag-tgl');
   var c27Tgl=$('def-clone27-tgl');
   var sound=$('def-sound-tgl');
   var isaOvr=$('def-isa-override-tgl');
@@ -3024,7 +3014,6 @@ async function saveDefenseConfig(){
     nag_torque_tamper:ntt&&ntt.checked?'1':'0',
     abort_guard:ag&&ag.checked?'1':'0',
     jitter:jtTgl&&jtTgl.checked?'1':'0',
-    stalk_nag:snTgl&&snTgl.checked?'1':'0',
     clone27_dnd:c27Tgl&&c27Tgl.checked?'1':'0',
     sound_warning_suppression:sound&&sound.checked?'1':'0',
     isa_override:isaOvr&&isaOvr.checked?'1':'0',
