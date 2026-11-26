@@ -3249,10 +3249,11 @@ class DashboardApiContractTests(unittest.TestCase):
         version = self.version.strip()
         # Hard version pin (dual-CAN contract convention): an accidental
         # VERSION bump without the full release pass must fail loudly here.
-        self.assertEqual("2.10", version)
-        # VERSION accepts the project's two-part release form (1.10) and the
-        # existing three-part form used by older releases.
-        self.assertRegex(version, r"^\d+\.\d+(?:\.\d+)?$", f"VERSION file malformed: {version!r}")
+        self.assertEqual("3.0.0-rc.1", version)
+        # VERSION accepts the project's two-part release form (1.10), the
+        # existing three-part form, and a `-rc.N` prerelease used only on
+        # feature branches (the auto-tag workflow ignores those).
+        self.assertRegex(version, r"^\d+\.\d+(?:\.\d+)?(?:-rc\.\d+)?$", f"VERSION file malformed: {version!r}")
         # CHANGELOG must have a section for the current VERSION (VERSION ↔ CHANGELOG consistency,
         # so bumping VERSION without a CHANGELOG entry is caught). Version-agnostic by design:
         # this must not break on every release bump.

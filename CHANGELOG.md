@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [3.0.0-rc.1] - 2026-11-26
+
+_Release candidate for the first field test. The notes for this section are written at the end of this implementation step._
+
 ## [2.10] - 2026-11-19
 
 Field hotfix after the first v2.0.0 in-vehicle upgrade: the defense page
