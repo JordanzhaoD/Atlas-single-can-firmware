@@ -199,6 +199,80 @@ class RightWheelPressContractTests(unittest.TestCase):
         self.assertNotIn("vehicleOtaBlocked", self.handlers)
         self.assertNotIn("vehicleOtaBlocked", self.dash)
 
+    # ── screen ───────────────────────────────────────────────────────────
+
+    def _grid_region(self) -> str:
+        start = self.ui.index("var rp=d.rightWheelPressDiag||{};")
+        return self.ui[start:self.ui.index("var dot=$('def-dot');", start)]
+
+    def test_status_grid_reads_only_keys_that_status_emits(self) -> None:
+        reads = set(re.findall(r"\brp\.([A-Za-z0-9_]+)", self._grid_region()))
+        self.assertGreaterEqual(len(reads), 20)
+        self.assertEqual([], sorted(reads - EMITTED_KEYS))
+
+    def test_status_grid_cells_exist_and_are_filled(self) -> None:
+        for cell in GRID_CELLS:
+            with self.subTest(cell=cell):
+                self.assertIn(f'id="{cell}"', self.ui)
+                self.assertIn(f"setText('{cell}'", self.ui)
+        self.assertIn('id="def-right-press-tgl"', self.ui)
+        self.assertIn("rpTgl.checked=!!d.right_wheel_press", self.ui)
+        self.assertIn("right_wheel_press:rpTgl&&rpTgl.checked?'1':'0'", self.ui)
+        self.assertIn("paintEngBar('rp-gate-bar','rp-gate-text'", self.ui)
+
+    def test_gate_bar_shows_the_gate_before_other_states(self) -> None:
+        bar = self._grid_region()[self._grid_region().index("if(!rp.enabled) paintEngBar"):]
+        self.assertLess(bar.index("rp.runtimeBlock"), bar.index("rp.disarmed"))
+        self.assertLess(bar.index("rp.disarmed"), bar.index("rp.pressInFlight"))
+
+    def test_every_gate_code_has_a_chinese_name(self) -> None:
+        gate_map = re.search(r"var GATE_TEXT=\{(.*?)\};", self.ui, re.S).group(1)
+        named = set(re.findall(r"(?:^|[,{ ])\s*'?([a-z_]+)'?\s*:", gate_map))
+        for code in ("bus_offline", "not_legacy", "jitter_active", "abort_guard", "twai_unavailable",
+                     "disabled", "ap_inactive", "warning_clear", "idle", "warn_flicker",
+                     "disarmed", "runtime", "waiting_native", "armed", "episode_limit"):
+            with self.subTest(code=code):
+                self.assertIn(code, named)
+
+    def test_every_new_ui_string_has_an_english_entry(self) -> None:
+        dictionary = self.ui[self.ui.index("var I18N={"):self.ui.index("function T(zh)")]
+        gate_map = re.search(r"var GATE_TEXT=\{(.*?)\};", self.ui, re.S).group(1)
+        gate_words = re.findall(r":'([^']+)'", gate_map)
+        bar_texts = [
+            "右滚轮按压免打扰：开关未开启", "右滚轮按压免打扰：被闸门拦截",
+            "右滚轮按压免打扰：连续发送失败，已自动停用（约 0.8 秒后自恢复）",
+            "右滚轮按压免打扰：按键按下中", "右滚轮按压免打扰：运行中",
+        ]
+        cell_texts = ["手部", "告警", "等待", "等待 0x399", "等待原生 0x045", "已解除", "闸门拦截", "运行中"]
+        for zh in gate_words + bar_texts + cell_texts:
+            with self.subTest(zh=zh):
+                self.assertIn(f"'{zh}':", dictionary)
+
+    def test_the_two_master_switches_say_the_dnd_is_independent(self) -> None:
+        home = "控制当前 FSD 注入模块启停；状态会同步保存。Legacy 右滚轮免打扰不受影响，由防护页的独立开关控制。"
+        defense = "控制 BanShield 与 0x3C2 滚轮 DND；右滚轮免打扰与 slew 各有独立开关，不随本开关联动；NAG 模式独立启停。"
+        subtitle = "NAG 使用上游 beta.8 独立引擎；右滚轮免打扰有自己的开关"
+        self.assertIn(home, self.ui)
+        self.assertIn(defense, self.ui)
+        self.assertIn(subtitle, self.ui)
+        self.assertNotIn("NAG 使用上游 beta.8 独立引擎；其他防护仍由总开关控制", self.ui)
+        self.assertNotIn("控制当前 FSD 注入模块启停；状态会同步保存。</div>", self.ui)
+        self.assertNotIn("控制 DND / slew / BanShield 等防护项；NAG 模式独立启停。", self.ui)
+
+    def test_simulator_mirrors_the_switch_and_serves_the_new_object(self) -> None:
+        for token in ('"right_wheel_press": STATE.right_wheel_press,',
+                      'STATE.right_wheel_press = self.form_bool(form["right_wheel_press"])',
+                      '"rightWheelPressDiag":', '"--hw"', '"--right-wheel-press"',
+                      "def with_shot_bootstrap(html: str, qs: dict) -> str"):
+            with self.subTest(token=token):
+                self.assertIn(token, self.simulator)
+
+    def test_retired_switches_are_gone_from_the_served_page(self) -> None:
+        for surface in (self.ui, self.ui_gen):
+            for token in ("def-clone27-tgl", "def-stalk-nag-tgl", "clone27_dnd", "stalk_nag"):
+                with self.subTest(token=token):
+                    self.assertNotIn(token, surface)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -10,8 +10,9 @@ text-grep contract cannot see quote pairing. This module:
    values and json.loads()es the result — a literal-punctuation bug now fails
    CI instead of a field session.
 2. Decompresses the DEPLOYED dashboard blob (DASH_HTML_GZ) and pins the
-   clone27 switch: present, and positioned above the NAG DND area (the
-   v2.10 relocation from Jordan's field feedback).
+   right-wheel press block: its switch, status bar and diagnostic grid are
+   present, positioned above the NAG cards (where the retired clone27 switch
+   sat since the v2.10 relocation).
 """
 
 import json
@@ -110,12 +111,18 @@ class StatusJsonValidityTests(unittest.TestCase):
 
 
 class DeployedBlobContractTests(unittest.TestCase):
-    """The served page (decompressed DASH_HTML_GZ) must carry the clone27
-    switch, above the NAG DND area (v2.10 relocation)."""
+    """The served page (decompressed DASH_HTML_GZ) must carry the right-wheel
+    press DND block: its switch, its gate status bar and the 7 diagnostic grid
+    cells, above the NAG cards (where the retired clone27 switch used to sit)."""
 
     @classmethod
     def setUpClass(cls) -> None:
         cls.blob = _decompress_blob()
+
+    def test_right_wheel_press_block_is_in_the_blob_above_the_nag_cards(self) -> None:
+        for token in ("def-right-press-tgl", "rp-gate-bar", "rp-gate-text", "rp-blocked-reason"):
+            self.assertIn(token, self.blob)
+        self.assertLess(self.blob.index("def-right-press-tgl"), self.blob.index("nag-mode-select"))
 
 
 if __name__ == "__main__":

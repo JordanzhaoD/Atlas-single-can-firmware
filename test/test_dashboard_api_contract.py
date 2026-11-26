@@ -2045,7 +2045,7 @@ class DashboardApiContractTests(unittest.TestCase):
         self.assertIn("bionicDisabled()", body)
         self.assertIn("dashBionicDisabled", body)
 
-    def test_phase3_defense_ui_has_6_toggles(self) -> None:
+    def test_phase3_defense_ui_has_7_toggles(self) -> None:
         """Defense page keeps non-NAG toggles; NAG is selected directly.
 
         (Was 8; the EPAS-nag toggle ``def-epnag-tgl`` was intentionally removed
@@ -2059,13 +2059,14 @@ class DashboardApiContractTests(unittest.TestCase):
         body = defense_page.group(0)
         toggles = [
             'id="hw3-slew-tgl"',
+            'id="def-right-press-tgl"',
             'id="def-sound-tgl"',
             'id="def-dnd-vol-tgl"',
             'id="def-speed-nd-tgl"',
             'id="def-dnd-spd-tgl"',
             'id="def-apeap-tgl"',
         ]
-        self.assertEqual(len(toggles), 6)
+        self.assertEqual(len(toggles), 7)
         for tid in toggles:
             with self.subTest(toggle=tid):
                 self.assertIn(tid, body)

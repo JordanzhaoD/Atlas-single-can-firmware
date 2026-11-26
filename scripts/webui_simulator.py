@@ -71,6 +71,7 @@ class SimState:
         self.jitter = False
         # v1.20.10: HW3 slew limit decoupled from the defense master (NVS h3_slw).
         self.hw3_slew = False
+        self.right_wheel_press = False
         self.legacy_fsd_policy = "legacy_stable"
         self.legacy_fsd_mux1 = False
         self.legacy_fsd_profile = False
@@ -201,6 +202,20 @@ class SimState:
             "failedCycles": 0,
         }
 
+    def right_wheel_press_diag(self) -> dict[str, Any]:
+        """Sample rightWheelPressDiag (engine running, no warning)."""
+        return {
+            "enabled": self.right_wheel_press, "disarmed": False, "handsState": 2,
+            "pressed": 126, "txFail": 0, "echoSuppressed": 0, "actionFrameSkipped": 34,
+            "disarmHeals": 0, "apState": 6, "warningActive": False, "apActive": True,
+            "dasStatusSeen": True, "runtimeAllowed": self.right_wheel_press,
+            "pressInFlight": False, "warningEpisodes": 21, "pressesThisEpisode": 0,
+            "maxPressesPerEpisode": 6, "sequenceState": "idle",
+            "native045Seen": True, "native045AgeMs": 85, "nativeCounter": 9,
+            "dasStatusAgeMs": 320, "blockedReason": "idle",
+            "runtimeBlock": "" if self.hw == 0 else "not_legacy",
+        }
+
     def status(self) -> dict[str, Any]:
         self.rx += random.randint(3, 18)
         if self.injection:
@@ -237,6 +252,7 @@ class SimState:
             "ledB": self.led_brightness,
             "can": self.can,
             "jitter": self.jitter_status(),
+            "rightWheelPressDiag": self.right_wheel_press_diag(),
             "ci": self.injection,
             "rx": self.rx,
             "tx": self.tx,
@@ -338,6 +354,24 @@ def _dns_decision(domain):
     }
 
 
+def with_shot_bootstrap(html: str, qs: dict) -> str:
+    """Serve a page straight into a given view (?page=<id>&lang=<zh|en>)."""
+    pages = qs.get("page")
+    if not pages:
+        return html
+    page = pages[0]
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", page):
+        return html
+    lang = qs.get("lang", [""])[0]
+    script = (
+        "<script>window.addEventListener('load',function(){"
+        "if (typeof hideDisclaimer==='function') hideDisclaimer();"
+        + ("toggleLanguage();" if lang == "en" else "")
+        + "showPage('" + page + "');});</script>"
+    )
+    return html.replace("</body>", script + "</body>", 1)
+
+
 def _read_bits_le(data, start, length):
     value = 0
     for i in range(length):
@@ -426,7 +460,7 @@ class Handler(BaseHTTPRequestHandler):
         path = parsed_url.path
         qs = parse_qs(parsed_url.query, keep_blank_values=True)
         if path == "/":
-            self.send_text(HTML, "text/html; charset=utf-8")
+            self.send_text(with_shot_bootstrap(HTML, qs), "text/html; charset=utf-8")
         elif path == "/favicon.ico":
             self.send_text("", "image/x-icon")
         elif path == "/status":
@@ -514,6 +548,7 @@ class Handler(BaseHTTPRequestHandler):
                     "ap_eap_compatible": STATE.ap_eap_compatible,
                     "jitter": STATE.jitter,
                     "slew_rate_enabled": STATE.hw3_slew,
+                    "right_wheel_press": STATE.right_wheel_press,
                 }
             )
         elif path == "/fog_light":
@@ -838,6 +873,8 @@ class Handler(BaseHTTPRequestHandler):
                 STATE.jitter = self.form_bool(form["jitter"])
             if "hw3_slew" in form:
                 STATE.hw3_slew = self.form_bool(form["hw3_slew"])
+            if "right_wheel_press" in form:
+                STATE.right_wheel_press = self.form_bool(form["right_wheel_press"])
             self.send_obj({"ok": True})
         elif path == "/fog_light":
             if "fogStrategy" in form:
@@ -934,7 +971,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Run the local WebUI simulator.")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8088)
+    parser.add_argument("--hw", type=int, default=1, help="hardware mode value served in /status")
+    parser.add_argument("--right-wheel-press", action="store_true", help="turn the right-wheel press DND switch on")
     args = parser.parse_args()
+    STATE.hw = args.hw
+    if args.right_wheel_press:
+        STATE.right_wheel_press = True
     httpd = ThreadingHTTPServer((args.host, args.port), Handler)
     print(f"EV WebUI simulator: http://{args.host}:{args.port}")
     print("Press Ctrl+C to stop.")
