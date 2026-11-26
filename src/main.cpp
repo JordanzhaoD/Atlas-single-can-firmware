@@ -792,9 +792,12 @@ static void appRightWheelPressTick()
     }
     dashRightWheelPressBlock = block;
     // Single-CAN discipline: the guard's block counter moves only when a
-    // press was actually due (a live warning) and only on the rising edge.
+    // press was actually due — the engine switched on and armed, a live
+    // warning — and only on the rising edge.
     static bool s_abortBlockRecorded = false;
-    const bool warningLive = dashRightWheelPressCtrl.diag.warningActive &&
+    const bool warningLive = dashRightWheelPressCtrl.diag.enabled &&
+                             !dashRightWheelPressCtrl.diag.disarmed &&
+                             dashRightWheelPressCtrl.diag.warningActive &&
                              dashRightWheelPressCtrl.diag.apActive;
     if (abortLatched && warningLive && !s_abortBlockRecorded)
         dashHandler->abortGuard.recordBlock(DashAbortGuardBlockPath::Legacy045WheelPress);

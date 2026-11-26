@@ -116,6 +116,11 @@ class RightWheelPressContractTests(unittest.TestCase):
         tick = _function_body(self.main, "static void appRightWheelPressTick()")
         self.assertIn("warningLive && !s_abortBlockRecorded", tick)
         self.assertIn("recordBlock(DashAbortGuardBlockPath::Legacy045WheelPress)", tick)
+        # "A press was due" also requires an engine that could act at all.
+        order = [tick.index(term) for term in (
+            "diag.enabled &&", "!dashRightWheelPressCtrl.diag.disarmed &&",
+            "diag.warningActive &&", "diag.apActive", "warningLive && !s_abortBlockRecorded")]
+        self.assertEqual(order, sorted(order))
 
     def test_activation_and_jitter_keep_the_fsd_master_gate(self) -> None:
         jitter = _function_body(self.main, "static void appJitterTick()")
