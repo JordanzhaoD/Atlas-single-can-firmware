@@ -127,6 +127,7 @@ class RightWheelPressContractTests(unittest.TestCase):
                 after = tick[tick.index(condition) + len(condition):]
                 self.assertEqual(f'block = "{code}";', after.strip().splitlines()[0].strip())
         self.assertIn("setRuntimeAllowed(block == nullptr)", tick)
+        self.assertIn("else if (dashHandler && !dashHandler->abortGuard.allowsInjection())", tick)
 
     def test_abort_guard_block_is_recorded_only_when_a_press_was_due(self) -> None:
         tick = _function_body(self.main, "static void appRightWheelPressTick()")
@@ -284,6 +285,7 @@ class RightWheelPressContractTests(unittest.TestCase):
             with self.subTest(condition=condition):
                 self.assertIn(condition, bar[calls[index - 1] if index else 0:calls[index]])
         self.assertIn("'eng-ok',", bar[calls[4]:])
+        self.assertEqual(5, self.ui.count("paintEngBar('rp-gate-bar'"))
 
     def test_every_gate_code_has_a_chinese_name(self) -> None:
         gate_map = re.search(r"var GATE_TEXT=\{(.*?)\};", self.ui, re.S).group(1)

@@ -93,7 +93,7 @@ switch, and retires the bit27 clone and the 0x045 stalk NAG.
 - The built-in NAG suppression (Off / A / B / C) is unchanged in this
   candidate and is scheduled for removal in the next step of the 3.0.0
   work. It no longer yields to the removed stalk NAG switch: on Legacy a
-  non-zero mode now enables the built-in path regardless.
+  non-zero mode now enables the built-in path regardless of that switch.
 
 ## [2.10] - 2026-11-19
 
