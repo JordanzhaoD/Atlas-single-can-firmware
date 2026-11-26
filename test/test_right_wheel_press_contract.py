@@ -78,6 +78,62 @@ class RightWheelPressContractTests(unittest.TestCase):
         self.assertRegex(self.ini, r"(?m)^test_filter = test_native_right_wheel_press$")
         self.assertRegex(self.tests_yml, r"(?m)^\s+- native_right_wheel_press\s*$")
 
+    # ── wiring ───────────────────────────────────────────────────────────
+
+    def test_rx_path_feeds_the_engine_and_emits_the_press(self) -> None:
+        rx = _function_body(self.dash, "static void mcpDashOnFrame(const CanFrame &f)")
+        self.assertLess(rx.index("if (f.id == 69)"), rx.index("dashRightWheelPressCtrl.onNative045("))
+        self.assertIn("dashRightWheelPressCtrl.onNative045(f.data, f.dlc,", rx)
+        self.assertIn("dashDriver->send(out);", rx)
+        self.assertIn("dashRightWheelPressCtrl.recordTxResult(ok,", rx)
+        self.assertLess(rx.index("if (f.id == 921"), rx.index("dashRightWheelPressCtrl.onDasStatus("))
+        self.assertIn("dashRightWheelPressCtrl.onDasStatus(apState, handsState,", rx)
+
+    def test_tick_gate_chain_is_the_tx_split(self) -> None:
+        tick = _function_body(self.main, "static void appRightWheelPressTick()")
+        for forbidden in ("canActive", "dashDefenseEnabled", "vehicleOtaActive",
+                          "dashOtaGuardAllowInjection", "dashOtaGuardStatus"):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden, tick)
+        for required in ("canOnline", "dashLegacyHandlerActive()", "dashJitterCtrl.procedureActive()",
+                         "abortGuard", "setRuntimeAllowed(", "healTick(",
+                         "configure(dashRightWheelPressEnabled)"):
+            with self.subTest(required=required):
+                self.assertIn(required, tick)
+        self.assertIn("appJitterTick();\n        appRightWheelPressTick();", self.main)
+
+    def test_tick_names_its_gates_in_priority_order(self) -> None:
+        tick = _function_body(self.main, "static void appRightWheelPressTick()")
+        order = [tick.index(token) for token in (
+            "!canOnline", "!dashLegacyHandlerActive()", "dashJitterCtrl.procedureActive()",
+            "abortGuard.allowsInjection()", "snapshotDiag()")]
+        self.assertEqual(order, sorted(order))
+        for code in ("bus_offline", "not_legacy", "jitter_active", "abort_guard", "twai_unavailable"):
+            with self.subTest(code=code):
+                self.assertIn(f'"{code}"', tick)
+
+    def test_abort_guard_block_is_recorded_only_when_a_press_was_due(self) -> None:
+        tick = _function_body(self.main, "static void appRightWheelPressTick()")
+        self.assertIn("warningLive && !s_abortBlockRecorded", tick)
+        self.assertIn("recordBlock(DashAbortGuardBlockPath::Legacy045WheelPress)", tick)
+
+    def test_activation_and_jitter_keep_the_fsd_master_gate(self) -> None:
+        jitter = _function_body(self.main, "static void appJitterTick()")
+        self.assertIn("canActive", jitter)
+        self.assertIn("vehicleOtaActive", jitter)
+        fsd = _function_body(self.dash, "static bool dashLegacyFsdActivationAllowed(uint32_t nowMs)")
+        self.assertIn("canActive", fsd)
+
+    def test_abort_guard_names_the_new_path(self) -> None:
+        self.assertIn("Legacy045WheelPress,", self.abort_guard)
+        self.assertIn('return "legacy_0x045_wheel_press";', self.abort_guard)
+
+    def test_status_emits_the_engine_diagnostic_object(self) -> None:
+        start = self.dash.index('"rightWheelPressDiag":{"enabled":')
+        block = self.dash[start:self.dash.index("}", start)]
+        emitted = {"enabled"} | set(re.findall(r',"([A-Za-z0-9_]+)":', block))
+        self.assertEqual(sorted(EMITTED_KEYS), sorted(emitted))
+
 
 if __name__ == "__main__":
     unittest.main()

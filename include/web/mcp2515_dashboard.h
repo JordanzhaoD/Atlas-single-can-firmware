@@ -49,6 +49,7 @@
 #include "dash_wheel_dnd.h"
 #include "dash_jitter_procedure.h"
 #include "dash_legacy_045_bit27_clone.h"
+#include "dash_legacy_wheel_045_press.h"
 #include "dash_tx_evidence.h"
 #include "dash_capabilities.h"
 #include "dash_twai_diag.h"
@@ -224,6 +225,14 @@ static uint8_t dashRearFogStrategy = 0;   // 0=off, 1=strobe, 2=continuous
 static DashFogLight dashFogCtrl;          // Phase 4 fog light controller instance
 static bool dashFogOffRequested = false;  // one-shot fail-off/stop command owned by CAN task
 static DashWheelDND dashWheelDndCtrl;     // Phase 3 wheel DND controller instance
+// 3.0.0: Legacy right-wheel PRESS DND. The engine file is a byte-identical
+// copy of the frozen dual-CAN 6.1.0-beta.12 source. Default off; NVS key
+// def_rwp; the runtime gate is computed by appRightWheelPressTick() in
+// src/main.cpp (the dual-CAN t2canRightWheelPressTick).
+static bool dashRightWheelPressEnabled = false;
+static DashLegacyWheel045Press dashRightWheelPressCtrl;
+// Gate code written by the CAN-task tick; nullptr while the engine may act.
+static const char *dashRightWheelPressBlock = nullptr;
 static bool dashDefenseEnabled = false;
 static bool dashBionicSteering = false;
 static uint8_t dashNagMode = 0; // upstream beta.8: 0=Off, 1=Mode A, 2=Mode B, 3=Mode C
@@ -913,6 +922,21 @@ static void mcpDashOnFrame(const CanFrame &f)
         // v1.20.11: the same stream feeds the bit27 clone's native base
         // (freshness / counter continuation / own-echo all live there).
         dashJitterCtrl.observeNative045(f.data, static_cast<uint32_t>(now));
+        // 3.0.0: Legacy right-wheel PRESS DND. The press frame goes out HERE,
+        // one beat behind the native frame it rides. The frame count and the
+        // frame log are not touched: the driver's onSendFrame hook
+        // (mcpDashOnTxFrame) already does both.
+        if (f.dlc >= 8)
+        {
+            uint8_t press[8];
+            if (dashRightWheelPressCtrl.onNative045(f.data, f.dlc, static_cast<uint32_t>(now), press))
+            {
+                CanFrame out = f;
+                memcpy(out.data, press, 8);
+                const bool ok = dashDriver && dashDriver->send(out);
+                dashRightWheelPressCtrl.recordTxResult(ok, static_cast<uint32_t>(now));
+            }
+        }
         dashLegacy045Clone27Ctrl.onNative045(f.data, f.dlc,
                                              static_cast<uint32_t>(now));
     }
@@ -926,6 +950,7 @@ static void mcpDashOnFrame(const CanFrame &f)
             static_cast<uint8_t>((f.data[5] >> 2) & 0x0F);
         dashJitterCtrl.observeDasStatus(apState, static_cast<uint32_t>(now));
         dashLegacy045Clone27Ctrl.onDasStatus(apState, handsState, f.bus, static_cast<uint32_t>(now));
+        dashRightWheelPressCtrl.onDasStatus(apState, handsState, static_cast<uint32_t>(now));
     }
     // 0x488 (1160) DAS steering control: JITTER abort watch (admitted to the
     // TWAI filter in v1.19). Angle = ((b0<<8|b1)&0x7FFF − 16384) × 0.1° per
@@ -2455,6 +2480,70 @@ static void appendWheelDndDiagJson(String &j, unsigned long now)
     j += "}";
 }
 
+// 3.0.0: Legacy right-wheel PRESS DND diagnostics — the /status
+// rightWheelPressDiag object. The 23 engine keys are the dual-CAN beta.12
+// set (same names, same order). runtimeBlock is this repo's addition: the
+// gate code the CAN-task tick last wrote, "" while the engine may act.
+static void appendRightWheelPressDiagJson(String &j, unsigned long now)
+{
+    const DashLegacyWheel045PressDiag &n = dashRightWheelPressCtrl.diag;
+    const bool dasSeen = n.dasStatusMs != 0;
+    const bool inFlight = dashRightWheelPressCtrl.pressInFlight();
+    const unsigned long nativeAge = n.native045Seen ? (now - n.native045Ms) : 0;
+    const unsigned long dasAge = dasSeen ? (now - n.dasStatusMs) : 0;
+    const uint8_t maxPresses = DashLegacyWheel045Press::kMaxPressesPerEpisode;
+    const char *block = dashRightWheelPressBlock ? dashRightWheelPressBlock : "";
+    j += R"JSON(,"rightWheelPressDiag":{"enabled":)JSON";
+    j += n.enabled ? "true" : "false";
+    j += R"JSON(,"disarmed":)JSON";
+    j += n.disarmed ? "true" : "false";
+    j += R"JSON(,"handsState":)JSON";
+    j += n.handsState;
+    j += R"JSON(,"pressed":)JSON";
+    j += n.pressed;
+    j += R"JSON(,"txFail":)JSON";
+    j += n.txFail;
+    j += R"JSON(,"echoSuppressed":)JSON";
+    j += n.echoSuppressed;
+    j += R"JSON(,"actionFrameSkipped":)JSON";
+    j += n.actionFrameSkipped;
+    j += R"JSON(,"disarmHeals":)JSON";
+    j += n.disarmHeals;
+    j += R"JSON(,"apState":)JSON";
+    j += n.apState;
+    j += R"JSON(,"warningActive":)JSON";
+    j += n.warningActive ? "true" : "false";
+    j += R"JSON(,"apActive":)JSON";
+    j += n.apActive ? "true" : "false";
+    j += R"JSON(,"dasStatusSeen":)JSON";
+    j += dasSeen ? "true" : "false";
+    j += R"JSON(,"runtimeAllowed":)JSON";
+    j += n.runtimeAllowed ? "true" : "false";
+    j += R"JSON(,"pressInFlight":)JSON";
+    j += inFlight ? "true" : "false";
+    j += R"JSON(,"warningEpisodes":)JSON";
+    j += n.warningEpisodes;
+    j += R"JSON(,"pressesThisEpisode":)JSON";
+    j += n.pressesThisEpisode;
+    j += R"JSON(,"maxPressesPerEpisode":)JSON";
+    j += maxPresses;
+    j += R"JSON(,"sequenceState":")JSON";
+    j += n.sequenceState;
+    j += R"JSON(","native045Seen":)JSON";
+    j += n.native045Seen ? "true" : "false";
+    j += R"JSON(,"native045AgeMs":)JSON";
+    j += nativeAge;
+    j += R"JSON(,"nativeCounter":)JSON";
+    j += n.nativeCounter;
+    j += R"JSON(,"dasStatusAgeMs":)JSON";
+    j += dasAge;
+    j += R"JSON(,"blockedReason":")JSON";
+    j += n.blockedReason;
+    j += R"JSON(","runtimeBlock":")JSON";
+    j += block;
+    j += R"JSON("})JSON";
+}
+
 // v1.20.11: Legacy 0x045 bit27 clone DND diagnostics (ported verbatim from
 // the dual-CAN beta17 firmware): the /status clone27Diag object.
 static void appendClone27DiagJson(String &j, unsigned long now)
@@ -3223,6 +3312,7 @@ static void handleStatus()
 #endif
     appendServiceDiagJson(j, now);
     appendWheelDndDiagJson(j, now);
+    appendRightWheelPressDiagJson(j, now);
     appendClone27DiagJson(j, now);
     // ── Phase 1 新增状态字段 ──────────────────────────────────────────
     j += ",\"vehicleOta\":";

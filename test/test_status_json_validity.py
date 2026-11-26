@@ -109,6 +109,12 @@ class StatusJsonValidityTests(unittest.TestCase):
             "wheelDndDiag",
         )
 
+    def test_right_wheel_press_diag_fragment_is_valid_json(self) -> None:
+        self._assert_valid(
+            "static void appendRightWheelPressDiagJson(String &j, unsigned long now)",
+            "rightWheelPressDiag",
+        )
+
 
 class DeployedBlobContractTests(unittest.TestCase):
     """The served page (decompressed DASH_HTML_GZ) must carry the clone27

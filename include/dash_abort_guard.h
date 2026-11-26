@@ -28,6 +28,7 @@ enum class DashAbortGuardBlockPath : uint8_t
     Hw4FsdMux1,
     Hw4FsdMux2,
     Legacy045Bit27Clone,
+    Legacy045WheelPress,
 };
 
 struct DashAbortGuardDiag
@@ -88,6 +89,8 @@ inline const char *dashAbortGuardBlockPathName(DashAbortGuardBlockPath path)
     // v1.20.11: Legacy 0x045 bit27 clone DND (ported from dual-CAN beta17).
     case DashAbortGuardBlockPath::Legacy045Bit27Clone:
         return "legacy_0x045_bit27_clone";
+    case DashAbortGuardBlockPath::Legacy045WheelPress:
+        return "legacy_0x045_wheel_press";
     case DashAbortGuardBlockPath::None:
     default:
         return "none";

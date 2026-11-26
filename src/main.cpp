@@ -757,6 +757,52 @@ static void appJitterTick()
     dashJitterCtrl.recordTxResult(ok);
 }
 
+// 3.0.0: Legacy right-wheel PRESS DND runtime gate — the single-CAN twin of
+// the dual-CAN 6.1.0-beta.12 t2canRightWheelPressTick. The engine rides the
+// native 0x045 stream, so it is gated on bus connectivity and its own switch
+// only: the FSD-injection master switch, the defense master switch and the
+// vehicle-OTA flag are deliberately absent (the TX split). The press frames
+// themselves go out in mcpDashOnFrame, one beat behind the native frame.
+// This tick is the single writer of setRuntimeAllowed().
+static void appRightWheelPressTick()
+{
+    const uint32_t now = millis();
+    // A plain flag, applied here on the CAN task so the engine has one owner.
+    dashRightWheelPressCtrl.configure(dashRightWheelPressEnabled);
+    const char *block = nullptr;
+    bool abortLatched = false;
+    if (!canOnline)
+        block = "bus_offline";
+    else if (!dashLegacyHandlerActive())
+        block = "not_legacy";
+    else if (dashJitterCtrl.procedureActive())
+        block = "jitter_active";
+    else if (dashHandler && !dashHandler->abortGuard.allowsInjection())
+    {
+        abortLatched = true;
+        block = "abort_guard";
+    }
+    else if (!appDriver)
+        block = "twai_unavailable";
+    else
+    {
+        TWAIDriver *twai = static_cast<TWAIDriver *>(appDriver.get());
+        if (twai->snapshotDiag().state != DashTwaiState::Running)
+            block = "twai_unavailable";
+    }
+    dashRightWheelPressBlock = block;
+    // Single-CAN discipline: the guard's block counter moves only when a
+    // press was actually due (a live warning) and only on the rising edge.
+    static bool s_abortBlockRecorded = false;
+    const bool warningLive = dashRightWheelPressCtrl.diag.warningActive &&
+                             dashRightWheelPressCtrl.diag.apActive;
+    if (abortLatched && warningLive && !s_abortBlockRecorded)
+        dashHandler->abortGuard.recordBlock(DashAbortGuardBlockPath::Legacy045WheelPress);
+    s_abortBlockRecorded = abortLatched && warningLive;
+    dashRightWheelPressCtrl.setRuntimeAllowed(block == nullptr);
+    dashRightWheelPressCtrl.healTick(now);
+}
+
 // v1.20.11 Legacy 0x045 bit27 clone DND tick (ported verbatim from the
 // dual-CAN 6.0.0-beta17 firmware, commit 7f24209) — status declaration, not
 // an action spoof: clones the latest native 0x45 off the single CAN bus
@@ -836,6 +882,7 @@ static void app_can_task(void *)
         bool processed = appLoop<TWAIDriver>();
 #ifdef ESP32_DASHBOARD
         appJitterTick();
+        appRightWheelPressTick();
         appClone27Tick();
 #endif
 #ifdef DRIVER_T2CAN_DUAL

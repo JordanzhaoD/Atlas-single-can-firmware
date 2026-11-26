@@ -2119,7 +2119,7 @@ class DashboardApiContractTests(unittest.TestCase):
         guard, the abort guard (recording blocks only with work pending),
         and the driver."""
         self.assertIn("static void appClone27Tick()", self.main)
-        self.assertIn("appJitterTick();\n        appClone27Tick();", self.main)
+        self.assertIn("appJitterTick();\n        appRightWheelPressTick();\n        appClone27Tick();", self.main)
         self.assertIn("dashJitterCtrl.procedureActive()", self.main)
         self.assertIn("DashLegacy045Clone27Block::StalkOwnedByJitter", self.main)
         # The abort-guard block is only recorded when the module had a clone
