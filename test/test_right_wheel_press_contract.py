@@ -159,6 +159,19 @@ class RightWheelPressContractTests(unittest.TestCase):
         # A backup from an older version simply lacks the key: nothing happens.
         self.assertIn('if (defense["rightWheelPress"].is<bool>())', self.dash)
 
+    # ── retired: bit27 clone ─────────────────────────────────────────────
+
+    def test_bit27_clone_is_gone(self) -> None:
+        self.assertFalse((ROOT / "include/dash_legacy_045_bit27_clone.h").exists())
+        self.assertFalse((ROOT / "test/test_native_legacy_045_bit27_clone").exists())
+        for name, text in (("dash", self.dash), ("main", self.main), ("handlers", self.handlers)):
+            with self.subTest(file=name):
+                self.assertNotIn("Clone27", text)
+                self.assertNotIn("clone27", text)
+        self.assertNotIn("native_legacy_045_bit27_clone", self.ini)
+        self.assertNotIn("native_legacy_045_bit27_clone", self.tests_yml)
+        self.assertIn('prefs.remove("def_c27");', self.dash)
+
 
 if __name__ == "__main__":
     unittest.main()
