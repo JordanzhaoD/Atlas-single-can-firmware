@@ -422,6 +422,20 @@ textarea.inp { resize: vertical; min-height: 60px; font-family: monospace;
 .sp-val { font-size:24px; font-weight:700; color:var(--tx3); margin:6px 0; }
 .state-panel.active .sp-val { color:#34d399; }
 .sp-desc { font-size:10.5px; color:var(--cockpit-dim); }
+/* Engine status bar (2026-11-25): says in plain words WHICH gate holds a
+   wheel-DND engine back. The engines went silent on the car for two days
+   while every counter read zero — the cause never reached the screen. */
+.eng-status{display:flex;align-items:center;gap:8px;margin:8px 0 2px;padding:7px 12px;border-radius:10px;font-size:12.5px;line-height:1.4;border:1px solid transparent}
+.eng-status .led{width:8px;height:8px;border-radius:50%;flex:none}
+.eng-ok{background:rgba(74,222,128,.10);border-color:rgba(74,222,128,.35);color:#86efac}
+.eng-ok .led{background:#4ade80;box-shadow:0 0 8px #4ade80}
+.eng-off{background:rgba(148,163,184,.10);border-color:rgba(148,163,184,.30);color:#cbd5e1}
+.eng-off .led{background:#94a3b8}
+.eng-blocked{background:rgba(248,113,113,.13);border-color:rgba(248,113,113,.55);color:#fca5a5}
+.eng-blocked .led{background:#f87171;box-shadow:0 0 8px #f87171}
+.eng-warn{background:rgba(251,191,36,.12);border-color:rgba(251,191,36,.50);color:#fde68a}
+.eng-warn .led{background:#fbbf24;box-shadow:0 0 8px #fbbf24}
+.eng-status code{font-family:'SF Mono', 'Courier New', monospace;font-size:11.5px;opacity:.85}
 .gate-bar { height:5px; background:rgba(52,211,153,.15); border-radius:999px; margin-top:9px; overflow:hidden; }
 .gate-bar i { display:block; height:100%; width:0; background:linear-gradient(90deg,#34d399,#10b981); border-radius:999px; transition:width .2s; }
 .src-row { display:flex; align-items:center; justify-content:space-between; background:rgba(0,0,0,.2); border:1px solid var(--ds-card-stroke); border-radius:10px; padding:10px 14px; margin-bottom:14px; font-size:12px; }
@@ -739,7 +753,7 @@ textarea.inp { resize: vertical; min-height: 60px; font-family: monospace;
           <div class="setting-row">
             <div>
               <div class="setting-name">模块总开关</div>
-              <div class="setting-desc">控制当前 FSD 注入模块启停；状态会同步保存。</div>
+              <div class="setting-desc">控制当前 FSD 注入模块启停；状态会同步保存。Legacy 右滚轮免打扰不受影响，由防护页的独立开关控制。</div>
             </div>
             <label class="tgl"><input type="checkbox" id="ov-master-tgl" onchange="toggleFsd()"><div class="tgl-track"></div></label>
           </div>
@@ -1293,11 +1307,11 @@ textarea.inp { resize: vertical; min-height: 60px; font-family: monospace;
      随 #108 steer-jerk defense 家族一并移除，由下方 8.3.6 取消/重请求协调器取代。) -->
 <div class="card cockpit-card">
   <div class="card-title">FSD 防护状态</div>
-  <div class="card-subtitle">NAG 使用上游 beta.8 独立引擎；其他防护仍由总开关控制</div>
+  <div class="card-subtitle">NAG 使用上游 beta.8 独立引擎；右滚轮免打扰有自己的开关</div>
   <div class="setting-row">
     <div>
       <div class="setting-name">FSD 防护总开关</div>
-      <div class="setting-desc">控制 DND / slew / BanShield 等防护项；NAG 模式独立启停。</div>
+      <div class="setting-desc">控制 BanShield 与 0x3C2 滚轮 DND；右滚轮免打扰与 slew 各有独立开关，不随本开关联动；NAG 模式独立启停。</div>
     </div>
     <label class="tgl"><input type="checkbox" id="def-master-tgl" onchange="saveDefenseConfig()"><div class="tgl-track"></div></label>
   </div>
@@ -1328,16 +1342,25 @@ textarea.inp { resize: vertical; min-height: 60px; font-family: monospace;
       <div class="tgl-track"></div>
     </label>
   </div>
-  <!-- v2.10: 状态克隆免打扰上移至 NAG 免打扰区上方（Jordan 实车反馈 v2.0.0
-       开关淹没在 NAG 区中段不可见）——先于全部 NAG 家族开关展示。 -->
+  <!-- 3.0.0: Legacy 右滚轮按压免打扰（移植双CAN 6.1.0-beta.12）。占原 bit27
+       状态克隆开关的位置：先于全部 NAG 家族开关展示。横条写明是哪道闸拦着。 -->
   <div class="setting-row">
     <div>
-      <div class="setting-name">Legacy 状态克隆免打扰 <span class="exp-badge">参考固件参数</span></div>
-      <div class="setting-desc">0x045 bit27 (StW_Cond_Flt) 状态克隆：handsOn 窗【2,5】+ AP 激活门 + 1.5s 间隔，预防提醒产生而非事后清除；到状态 6 自动停手，永不对抗红色方向盘接管。</div>
+      <div class="setting-name">Legacy 右滚轮按压免打扰 <span class="exp-badge">实验</span></div>
+      <div class="setting-desc">提醒出现时按住右滚轮中央键：每个原生滚轮帧后跟一帧按压，每轮最多 6 帧。按压会弹出车机中央键菜单，约 3–4 秒消失。只对 Legacy 车型生效；独立于 FSD 注入总开关；默认关。</div>
     </div>
-    <label class="tgl"><input type="checkbox" id="def-clone27-tgl" onchange="saveDefenseConfig()"><div class="tgl-track"></div></label>
+    <label class="tgl"><input type="checkbox" id="def-right-press-tgl" onchange="saveDefenseConfig()"><div class="tgl-track"></div></label>
   </div>
-  <div class="hint warn">Legacy 状态克隆免打扰（双CAN beta17 同款引擎）：克隆最新原生 0x045 并置位 bit27 声明方向盘状态，nag 从源头不产生，无交互累积、无 strike-out；物理滚轮活动期间永不克隆；连续 2 次 TX 失败自动解除，重新打开开关恢复。诊断见 /status clone27Diag。</div>
+  <div class="eng-status eng-off" id="rp-gate-bar"><span class="led"></span><span id="rp-gate-text">--</span></div>
+  <div class="diag-grid" style="margin:6px 0 4px">
+    <div class="diag-item"><span class="lbl">告警状态</span><span class="v-dim" id="rp-hands-state">--</span></div>
+    <div class="diag-item"><span class="lbl">原生 0x045</span><span class="v-dim" id="rp-native-045">--</span></div>
+    <div class="diag-item"><span class="lbl">状态/本轮按压帧/上限</span><span class="v-dim" id="rp-sequence-state">--</span></div>
+    <div class="diag-item"><span class="lbl">按下帧/按住中/发送失败</span><span class="v-dim" id="rp-click-counts">--</span></div>
+    <div class="diag-item"><span class="lbl">回声/动作帧</span><span class="v-dim" id="rp-echo-state">--</span></div>
+    <div class="diag-item"><span class="lbl">提醒轮次/自愈</span><span class="v-dim" id="rp-episode-state">--</span></div>
+    <div class="diag-item"><span class="lbl">阻断原因</span><span class="v-dim" id="rp-blocked-reason">--</span></div>
+  </div>
   <div class="setting-row">
     <div>
       <div class="setting-name">内置 NAG 抑制 <span class="exp-badge">Party CAN</span></div>
@@ -1356,14 +1379,6 @@ textarea.inp { resize: vertical; min-height: 60px; font-family: monospace;
       <div class="sel-card" data-value="3" onclick="selectCard('nag-mode-select',3)"><div class="sel-lbl">0x399 + 0x129</div><div class="sel-name">Mode C</div></div>
     </div>
   </div>
-  <div class="setting-row">
-    <div>
-      <div class="setting-name">0x045 拨杆 NAG <span class="exp-badge">Legacy 独立开关</span></div>
-      <div class="setting-desc">Legacy 使用已验证的 0x045 单次 Resume 拨杆；独立于上方模式选择，开启时优先，0x370 三模式临时让位。</div>
-    </div>
-    <label class="tgl"><input type="checkbox" id="def-stalk-nag-tgl" onchange="saveDefenseConfig()"><div class="tgl-track"></div></label>
-  </div>
-  <div class="hint warn">Legacy 0x045 拨杆 NAG：检测到 AP 6→1 且 Hands=3 后，从有效原车 0x045 空挡模板发送一次 Resume，下一帧发送一次空挡释放；同一提醒不会重复触发；OTA / abort 期间丢弃不重试。模式选择（上方）与 HW3：A/B/C 保持上游模式。HW4：关闭。</div>
   <div class="diag-grid" style="margin-top:10px">
     <div class="diag-item"><span class="lbl">NAG 路由</span><span class="v-warn" id="nag-route">--</span></div>
     <div class="diag-item"><span class="lbl">0x370 RX / Routed</span><span class="v-info" id="nag-rx-route">0 / 0</span></div>
@@ -2061,6 +2076,8 @@ function experimentSummary(){
   if(light&&light.checked)flags.push('灯光爆闪');
   var apeap=$('def-apeap-tgl');
   if(apeap&&apeap.checked)flags.push('AP/EAP');
+  var rwp=$('def-right-press-tgl');
+  if(rwp&&rwp.checked)flags.push('右滚轮免打扰');
   var bionic=$('def-bionic-tgl');
   if(bionic&&bionic.checked)flags.push('FSD增强');
   var ntt=$('def-ntt-tgl');
@@ -2143,6 +2160,23 @@ var I18N={
   '保存规则':'Save Rules','刷新':'Refresh',
   '输入域名测试...':'Enter domain to test...','测试':'Test',
   '已拦截':'Blocked','条':'items','清空':'Clear',
+  // Right-wheel press DND (3.0.0)
+  '开关未开启':'Switch is off','AP 未激活':'AP inactive','提醒已消失':'Warning cleared',
+  '待命':'Idle','提醒闪回·稳定等待中':'Warning flickered, waiting to stabilise',
+  '连续发送失败已停用':'Disabled after repeated TX failures','被闸门拦截':'Blocked by a gate',
+  '等待原生帧':'Waiting for a native frame','按压中':'Pressing',
+  '本轮按压帧已用完':'Press budget for this round used up',
+  '总线离线':'Bus offline','当前不是 Legacy 车型':'Vehicle is not Legacy',
+  '防甩程序占用 0x045':'Anti-jerk procedure owns 0x045','Abort Guard 锁止':'Abort Guard latched',
+  'CAN 发送器未就绪':'CAN transmitter not ready',
+  '右滚轮按压免打扰：开关未开启':'Right-wheel press DND: switch is off',
+  '右滚轮按压免打扰：被闸门拦截':'Right-wheel press DND: blocked by a gate',
+  '右滚轮按压免打扰：连续发送失败，已自动停用（约 0.8 秒后自恢复）':'Right-wheel press DND: disabled after repeated TX failures (self-heals in about 0.8 s)',
+  '右滚轮按压免打扰：按键按下中':'Right-wheel press DND: button held',
+  '右滚轮按压免打扰：运行中':'Right-wheel press DND: running',
+  '手部':'Hands','告警':'Alert','等待':'Waiting','等待 0x399':'Waiting for 0x399',
+  '等待原生 0x045':'Waiting for native 0x045','已解除':'Disarmed','闸门拦截':'Gate blocked',
+  '运行中':'Running',
   // CAN Tools
   'CAN 引脚配置':'CAN Pin Config',
   '实时帧':'Live Frames',
@@ -2614,6 +2648,24 @@ function updateSpeedPage(d){
   setText('legacy-wire-bytes','B3 '+b3+' · B5 '+b5+' · B7 '+b7);
 }
 
+// Plain-language gate reasons. Keys are the codes /status emits (the
+// engine's blockedReason and the tick's runtimeBlock); values are the zh
+// wording that T() translates.
+var GATE_TEXT={
+  disabled:'开关未开启', ap_inactive:'AP 未激活', warning_clear:'提醒已消失', idle:'待命',
+  warn_flicker:'提醒闪回·稳定等待中', disarmed:'连续发送失败已停用', runtime:'被闸门拦截',
+  waiting_native:'等待原生帧', armed:'按压中', episode_limit:'本轮按压帧已用完',
+  bus_offline:'总线离线', not_legacy:'当前不是 Legacy 车型', jitter_active:'防甩程序占用 0x045',
+  abort_guard:'Abort Guard 锁止', twai_unavailable:'CAN 发送器未就绪'
+};
+function gateText(code){ if(!code) return '--'; var k=String(code); return GATE_TEXT.hasOwnProperty(k)?T(GATE_TEXT[k]):k; }
+function paintEngBar(barId,textId,cls,text,code){
+  var bar=$(barId); if(!bar) return;
+  var txt=$(textId); if(!txt) return;
+  bar.className='eng-status '+cls;
+  txt.innerHTML=code?T(text)+' <code>'+escHtml(code)+'</code>':T(text);
+}
+
 function updateDefensePage(d){
   var tgl=$('hw3-slew-tgl');
   if(tgl)tgl.checked=!!d.hw3OffsetSlew;
@@ -2664,6 +2716,20 @@ function updateDefensePage(d){
   setText('nag-timing',(nag.rxToTxMs!==undefined?nag.rxToTxMs:'--')+' ms / '+(nag.txToNextOemMs!==undefined?nag.txToNextOemMs:'--')+' ms · period '+(nag.periodMs||0));
   setText('nag-hos-result',(nag.lastHosBefore!==undefined?nag.lastHosBefore:'--')+'→'+(nag.lastHosAfter!==undefined?nag.lastHosAfter:'--')+' · now '+(nag.handsOnState!==undefined?nag.handsOnState:'--'));
   setText('nag-outcome',(nag.replaySuccesses||0)+' / '+(nag.replayFailures||0)+' / '+(nag.counterCollisions||0)+(nag.lateWindowMissed?(' · missed '+nag.lateWindowMissed):''));
+  var rp=d.rightWheelPressDiag||{};
+  setText('rp-hands-state',rp.dasStatusSeen?('AP'+(rp.apState!=null?rp.apState:'--')+' · '+T('手部')+(rp.handsState!=null?rp.handsState:'--')+' · '+(rp.warningActive?T('告警'):T('等待'))+(rp.disarmed?(' · '+T('已解除')):'')+(rp.enabled&&!rp.runtimeAllowed&&rp.runtimeBlock?(' · '+T('闸门拦截')):'')):T('等待 0x399'));
+  setText('rp-native-045',rp.native045Seen?((rp.native045AgeMs||0)+' ms · C'+Number(rp.nativeCounter||0).toString(16).toUpperCase()):T('等待原生 0x045'));
+  setText('rp-sequence-state',(rp.sequenceState||'idle')+' / '+(rp.pressesThisEpisode||0)+' / '+(rp.maxPressesPerEpisode!=null?rp.maxPressesPerEpisode:6));
+  setText('rp-click-counts',(rp.pressed||0)+' / '+(rp.pressInFlight?1:0)+' / '+(rp.txFail||0));
+  setText('rp-echo-state',(rp.echoSuppressed||0)+' / '+(rp.actionFrameSkipped||0));
+  setText('rp-episode-state',(rp.warningEpisodes||0)+' / '+(rp.disarmHeals||0));
+  setText('rp-blocked-reason',gateText(rp.blockedReason));
+  var rpGate=rp.runtimeBlock?(gateText(rp.runtimeBlock)+' ('+rp.runtimeBlock+')'):'';
+  if(!rp.enabled) paintEngBar('rp-gate-bar','rp-gate-text','eng-off','右滚轮按压免打扰：开关未开启','');
+  else if(rp.runtimeBlock) paintEngBar('rp-gate-bar','rp-gate-text','eng-blocked','右滚轮按压免打扰：被闸门拦截',rpGate);
+  else if(rp.disarmed) paintEngBar('rp-gate-bar','rp-gate-text','eng-blocked','右滚轮按压免打扰：连续发送失败，已自动停用（约 0.8 秒后自恢复）',gateText(rp.blockedReason));
+  else if(rp.pressInFlight) paintEngBar('rp-gate-bar','rp-gate-text','eng-warn','右滚轮按压免打扰：按键按下中','');
+  else paintEngBar('rp-gate-bar','rp-gate-text','eng-ok','右滚轮按压免打扰：运行中','');
   var dot=$('def-dot');
   var statusEl=$('def-status');
   if(d.hw3OffsetSlew){
@@ -2683,8 +2749,7 @@ async function loadDefenseConfig(){
   var tgl=$('hw3-slew-tgl');
   if(tgl)tgl.checked=!!d.slew_rate_enabled;
   var master=$('def-master-tgl'); if(master)master.checked=!!d.enabled;
-  var snTgl=$('def-stalk-nag-tgl');if(snTgl)snTgl.checked=!!d.stalk_nag;
-  var c27Tgl=$('def-clone27-tgl');if(c27Tgl)c27Tgl.checked=!!d.clone27_dnd;
+  var rpTgl=$('def-right-press-tgl');if(rpTgl)rpTgl.checked=!!d.right_wheel_press;
   var bio=$('def-bionic-tgl');if(bio)bio.checked=!!d.bionic_steering;
   var bioRisk=$('def-bionic-risk');if(bioRisk)bioRisk.style.display=!!d.bionic_steering?'block':'none';
   var conf=(d&&d.defense)?d:{defense:{nagMode:(d&&d.nagMode!=null)?d.nagMode:((d&&d.nag_mode!=null)?d.nag_mode:0)}};
@@ -2706,7 +2771,7 @@ async function loadDefenseConfig(){
   var apeap=$('def-apeap-tgl');if(apeap)apeap.checked=!!d.ap_eap_compatible;
   setText('def-status',d.enabled?T('保护已启用'):T('保护未启用'));
   var dot=$('def-dot');if(dot)dot.className='status-dot '+(d.enabled?'ok':'err');
-  var exp=(d.abort_guard||d.jitter||d.bionic_steering||d.speed_no_disturb||d.ap_eap_compatible||d.dnd_volume||d.dnd_speed);
+  var exp=(d.abort_guard||d.jitter||d.bionic_steering||d.speed_no_disturb||d.ap_eap_compatible||d.dnd_volume||d.dnd_speed||d.right_wheel_press);
   setStatusTriplet('defense',d.enabled?'防御 ON':'防御 OFF',
     'NVS '+(d.enabled?'ON':'OFF')+(exp?' / 含实验项':''),
     exp?'实验项需实车验证':'等待 /status 运行确认',
@@ -3008,8 +3073,7 @@ async function saveDefenseConfig(){
   var ntt=$('def-ntt-tgl');
   var ag=$('abort-guard-toggle');
   var jtTgl=$('def-jitter-tgl');
-  var snTgl=$('def-stalk-nag-tgl');
-  var c27Tgl=$('def-clone27-tgl');
+  var rpTgl=$('def-right-press-tgl');
   var sound=$('def-sound-tgl');
   var isaOvr=$('def-isa-override-tgl');
   var dndVol=$('def-dnd-vol-tgl');
@@ -3024,8 +3088,7 @@ async function saveDefenseConfig(){
     nag_torque_tamper:ntt&&ntt.checked?'1':'0',
     abort_guard:ag&&ag.checked?'1':'0',
     jitter:jtTgl&&jtTgl.checked?'1':'0',
-    stalk_nag:snTgl&&snTgl.checked?'1':'0',
-    clone27_dnd:c27Tgl&&c27Tgl.checked?'1':'0',
+    right_wheel_press:rpTgl&&rpTgl.checked?'1':'0',
     sound_warning_suppression:sound&&sound.checked?'1':'0',
     isa_override:isaOvr&&isaOvr.checked?'1':'0',
     dnd_volume:dndVol&&dndVol.checked?'1':'0',

@@ -11,8 +11,6 @@ DASH = ROOT / "include" / "web" / "mcp2515_dashboard.h"
 HANDLERS = ROOT / "include" / "handlers.h"
 CAN_HELPERS = ROOT / "include" / "can_helpers.h"
 ABORT_GUARD = ROOT / "include" / "dash_abort_guard.h"
-STALK_NAG = ROOT / "include" / "dash_legacy_stalk_nag.h"
-CLONE27 = ROOT / "include" / "dash_legacy_045_bit27_clone.h"
 LEGACY_SPEED = ROOT / "include" / "dash_legacy_speed.h"
 MAIN = ROOT / "src" / "main.cpp"
 VERSION = ROOT / "VERSION"
@@ -36,8 +34,6 @@ class DashboardApiContractTests(unittest.TestCase):
         cls.handlers = HANDLERS.read_text(encoding="utf-8")
         cls.can_helpers = CAN_HELPERS.read_text(encoding="utf-8")
         cls.abort_guard = ABORT_GUARD.read_text(encoding="utf-8")
-        cls.stalk_nag = STALK_NAG.read_text(encoding="utf-8")
-        cls.clone27 = CLONE27.read_text(encoding="utf-8")
         cls.legacy_speed = LEGACY_SPEED.read_text(encoding="utf-8")
         cls.main = MAIN.read_text(encoding="utf-8")
         cls.version = VERSION.read_text(encoding="utf-8")
@@ -394,7 +390,6 @@ class DashboardApiContractTests(unittest.TestCase):
         self.assertIn('hw3UpstreamNag ? dashNagMode', self.dash)
         self.assertIn('dashNagHandler.handleMessageAt(', self.dash)
         self.assertIn('routeBlock == DashNagRouteBlock::None', self.dash)
-        self.assertIn('dashHandler->legacyStalkNagEnabled = canActive && legacyStalkNag', self.dash)
         self.assertIn('dashHandler->bionicSteering = legacyLateHumanReplay', self.dash)
         self.assertIn('DashNagMode::EpasLateEcho', self.dash)
         self.assertIn('reactive && reactive != dashHandler', self.dash)
@@ -2014,8 +2009,6 @@ class DashboardApiContractTests(unittest.TestCase):
         self.assertIsNotNone(runtime)
         runtime_body = runtime.group(0)
         for token in [
-            "dashHandler->legacyStalkNagEnabled = canActive && legacyStalkNag",
-            "dashHandler->vehicleOtaBlocked = vehicleOtaActive",
             "dashHandler->bionicSteering = legacyLateHumanReplay",
             "dashHandler->isaChimeSuppress = nvsIsaChimeSuppress",
             "dashHandler->banShieldEnable = nvsBanShieldEnable",
@@ -2030,108 +2023,6 @@ class DashboardApiContractTests(unittest.TestCase):
         self.assertIn("handlerPool[i]->bionicSteering = dashBionicSteering", nvs_body)
         self.assertIn("handlerPool[i]->banShieldEnable = nvsBanShieldEnable", nvs_body)
         self.assertIn("dashApplyNvsRuntimeSwitches();\n    dashSwapHandler(hwMode);", self.dash)
-
-    def test_legacy_stalk_nag_tx_is_gated_by_ota_and_abort_guard(self) -> None:
-        """Legacy 0x045 stalk resume must be vetoed at TX by the OTA guard and
-        the abort guard (the JITTER permit family) — but never by the AP
-        injection gate, which would veto every press by definition (the
-        trigger is the AP 6->1 warning drop, an AP-inactive moment)."""
-        # The TX call site passes the outer-gate verdict into the module.
-        self.assertIn("stalkNag.onStalkFrame(frame, driver, dashDiagNowMs(),", self.handlers)
-        self.assertIn("!vehicleOtaBlocked && stalkAbortOk", self.handlers)
-        # The abort guard is only consulted when work is actually pending, so
-        # idle-bus 0x045 traffic cannot inflate its block counters.
-        self.assertIn("stalkNag.hasPendingAction()", self.handlers)
-        # The OTA flag is mirrored per-frame into the handler (same task).
-        self.assertIn("dashHandler->vehicleOtaBlocked = vehicleOtaActive", self.dash)
-        # The module drops — never defers — a pending action while gated.
-        self.assertIn("++blockedOuterGate_", self.stalk_nag)
-        # Diag surface reports the outer-gate block counter. The C++ source
-        # emits JSON with escaped quotes (j += ",\"stalkBlockedOuterGate\":")
-        # so the Python pin must match the escaped form.
-        self.assertIn(',\\"stalkBlockedOuterGate\\":', self.dash)
-        # 0x045 integrity byte is CRC8-J1850 (jitter_045 field format), not
-        # the additive vehicle checksum used by 0x370/0x3EE.
-        self.assertIn("jitter_045::crc8J1850(frame.data, 7) == frame.data[7]", self.stalk_nag)
-        self.assertIn("out.data[7] = jitter_045::crc8J1850(out.data, 7);", self.stalk_nag)
-
-    def test_legacy_clone27_dnd_engine_pins_reference_parameters(self) -> None:
-        """The bit27 clone engine must keep the field-verified reference
-        parameters verbatim (ported from dual-CAN beta17, commit 7f24209):
-        handsOn window {2..5} with a hard fail-close at 6, autopilotState
-        gate > 3, 1500 ms interval, StW_Cond_Flt = data[3] bit3."""
-        for token in [
-            "static constexpr uint32_t kCloneIntervalMs = 1500;",
-            "static constexpr uint8_t kApGateStateAbove = 3;",
-            "static constexpr uint8_t kWindowLo = 2;",
-            "static constexpr uint8_t kWindowHi = 5;",
-            "static constexpr uint8_t kBit27Mask = 0x08;",
-            "static constexpr uint32_t kNativeMaxAgeMs = 150;",
-            "static constexpr uint32_t kOwnEchoWindowMs = 30;",
-            "static constexpr uint8_t kMaxConsecutiveTxFailures = 2;",
-        ]:
-            with self.subTest(param=token):
-                self.assertIn(token, self.clone27)
-        # The clone only changes bit27, the rolling counter and the CRC —
-        # the human's scroll fields are copied untouched.
-        self.assertIn("outData[3] = static_cast<uint8_t>(outData[3] | kBit27Mask);", self.clone27)
-        self.assertIn("outData[7] = crc8J1850(outData, 7);", self.clone27)
-        # Safety rails: own-echo fingerprint drop, physical-scroll skip,
-        # auto-disarm, counter continuation from the latest native frame.
-        self.assertIn("hasTxFingerprint_ && nowMs - txFingerprintMs_ <= kOwnEchoWindowMs", self.clone27)
-        self.assertIn("++diag.physicalSkip;", self.clone27)
-        self.assertIn("DashLegacy045Clone27State::AutoDisarmed", self.clone27)
-        self.assertIn("(counter(nativeData_) + 1) & 0x0F", self.clone27)
-
-    def test_legacy_clone27_dnd_wiring_is_complete(self) -> None:
-        """The clone27 switch must survive the full chain: NVS def_c27,
-        /defense_config clone27_dnd + legacy_045_bit27_clone, /status
-        clone27Diag, settings export/import, the UI toggle, and the RX
-        feeds for 0x045 and 0x399."""
-        self.assertIn('prefs.putBool("def_c27", dashClone27Dnd);', self.dash)
-        self.assertIn('dashClone27Dnd = prefs.getBool("def_c27", false);', self.dash)
-        self.assertIn(',\\"clone27_dnd\\":', self.dash)
-        self.assertIn(',\\"legacy_045_bit27_clone\\":', self.dash)
-        self.assertIn('server.hasArg("clone27_dnd")', self.dash)
-        self.assertIn('server.hasArg("legacy_045_bit27_clone")', self.dash)
-        # Rising edge of the switch resets the runtime slate.
-        self.assertIn("dashLegacy045Clone27Ctrl.resetRuntime();", self.dash)
-        # /status diagnostics object (emitted via the R"JSON" raw-string
-        # form like the wheel DND diag, so the pin matches unescaped).
-        self.assertIn(',"clone27Diag":{"enabled":', self.dash)
-        # Settings backup round-trip.
-        self.assertIn(',\\"clone27Dnd\\":', self.dash)
-        self.assertIn('p.putBool("def_c27", defense["clone27Dnd"].as<bool>());', self.dash)
-        # RX feeds: native 0x45 base + 0x399 apState/handsState context
-        # (the same 4-bit handsOn field the Legacy handler decodes).
-        self.assertIn("dashLegacy045Clone27Ctrl.onNative045(f.data, f.dlc,", self.dash)
-        self.assertIn("dashLegacy045Clone27Ctrl.onDasStatus(apState, handsState, f.bus,", self.dash)
-        self.assertIn("static_cast<uint8_t>((f.data[5] >> 2) & 0x0F);", self.dash)
-        # UI toggle exists in the source UI and posts the field.
-        self.assertIn('id="def-clone27-tgl"', self.ui)
-        self.assertIn("clone27_dnd:c27Tgl&&c27Tgl.checked?'1':'0',", self.ui)
-        self.assertIn("c27Tgl.checked=!!d.clone27_dnd", self.ui)
-
-    def test_legacy_clone27_tick_uses_the_jitter_permit_family(self) -> None:
-        """The clone27 tick must run on the CAN task next to appJitterTick
-        and be vetoed by the outer gates: the clone switch, Legacy handler,
-        the JITTER procedure's exclusive claim on 0x045, the vehicle OTA
-        guard, the abort guard (recording blocks only with work pending),
-        and the driver."""
-        self.assertIn("static void appClone27Tick()", self.main)
-        self.assertIn("appJitterTick();\n        appClone27Tick();", self.main)
-        self.assertIn("dashJitterCtrl.procedureActive()", self.main)
-        self.assertIn("DashLegacy045Clone27Block::StalkOwnedByJitter", self.main)
-        # The abort-guard block is only recorded when the module had a clone
-        # to send (single-CAN idle-bus discipline, handlers.h precedent).
-        self.assertIn("dashHandler->abortGuard.recordBlock(DashAbortGuardBlockPath::Legacy045Bit27Clone);", self.main)
-        self.assertIn("dashLegacy045Clone27Ctrl.diag.inWindow &&", self.main)
-        # TX rides the same driver + bus as the JITTER stalk frames.
-        self.assertIn("dashLegacy045Clone27Ctrl.nextFrame(now, data)", self.main)
-        self.assertIn("dashLegacy045Clone27Ctrl.recordTxResult(ok, now);", self.main)
-        # Abort-guard enum path is named.
-        self.assertIn("Legacy045Bit27Clone,", self.abort_guard)
-        self.assertIn('return "legacy_0x045_bit27_clone";', self.abort_guard)
 
     def test_phase3_defense_config_exposes_dnd_params(self) -> None:
         """defense_config must accept and return dnd_volume and dnd_speed."""
@@ -2158,17 +2049,17 @@ class DashboardApiContractTests(unittest.TestCase):
         """Defense page keeps non-NAG toggles; NAG is selected directly.
 
         (Was 8; the EPAS-nag toggle ``def-epnag-tgl`` was intentionally removed
-        in the nag-injection safety takedown. v1.20.10 adds the dedicated
-        0x045 stalk switch ``def-stalk-nag-tgl`` so the Legacy path no longer
-        rides on the mode selector — see
-        ``test_stalk_nag_switch_and_slew_decoupling_contract``.)
+        in the nag-injection safety takedown. The dedicated 0x045 stalk switch
+        ``def-stalk-nag-tgl`` that v1.20.10 added left in 3.0.0 together with
+        the stalk NAG; the HW3 slew switch it shipped with is covered by
+        ``test_hw3_slew_decoupling_contract``.)
         """
         defense_page = re.search(r'id="pg-defense".*?id="pg-ota"', self.ui, re.S)
         self.assertIsNotNone(defense_page)
         body = defense_page.group(0)
         toggles = [
             'id="hw3-slew-tgl"',
-            'id="def-stalk-nag-tgl"',
+            'id="def-right-press-tgl"',
             'id="def-sound-tgl"',
             'id="def-dnd-vol-tgl"',
             'id="def-speed-nd-tgl"',
@@ -2182,9 +2073,10 @@ class DashboardApiContractTests(unittest.TestCase):
         # Sanity: the removed nag toggle must NOT be present (guarded elsewhere too).
         self.assertNotIn('id="def-epnag-tgl"', body)
 
-    def test_phase3_defense_ui_explains_independent_nag(self) -> None:
-        self.assertIn("Legacy 使用已验证的 0x045 单次 Resume 拨杆", self.ui)
-        self.assertIn("检测到 AP 6→1 且 Hands=3", self.ui)
+    def test_phase3_defense_ui_no_longer_offers_the_stalk_nag(self) -> None:
+        for surface in (self.ui, self.ui_gen):
+            self.assertNotIn("0x045 拨杆 NAG", surface)
+            self.assertNotIn("检测到 AP 6→1 且 Hands=3", surface)
         self.assertNotIn('id="def-bionic-tgl"', self.ui)
 
     def test_phase3_defense_js_saves_dnd_params(self) -> None:
@@ -3125,43 +3017,26 @@ class DashboardApiContractTests(unittest.TestCase):
             with self.subTest(simulator=token):
                 self.assertIn(token, self.simulator)
 
-    def test_stalk_nag_switch_and_slew_decoupling_contract(self) -> None:
-        """v1.20.10 defense-page wiring: the Legacy 0x045 stalk NAG gets its
-        own switch (mode selector restored to v1.20.0 semantics), the HW3
-        slew limit is decoupled from the defense master, the AP gate /
-        auto-restore switches move directly under the master switch, and the
-        two long safety strips are deleted."""
-        # ── Backend: dedicated stalk_nag arg (own POST key, own NVS truth) ──
+    def test_hw3_slew_decoupling_contract(self) -> None:
+        """v1.20.10 defense-page wiring: the HW3 slew limit is decoupled from
+        the defense master, the AP gate / auto-restore switches move directly
+        under the master switch, and the two long safety strips are deleted."""
+        # ── Backend: dedicated hw3_slew arg ──
         defense = re.search(r"static void handleDefenseConfig\(\).*?server\.send\(200", self.dash, re.S)
         self.assertIsNotNone(defense)
         body = defense.group(0)
-        self.assertIn('server.hasArg("stalk_nag")', body)
         self.assertIn('server.hasArg("hw3_slew")', body)
         # The forced coupling is gone: master must no longer overwrite the
         # slew runtime (comment-stripped so the tombstone cannot satisfy it).
         dash_code = "\n".join(line.split("//", 1)[0] for line in self.dash.splitlines())
         self.assertNotIn("hw3OffsetSlew = dashDefenseEnabled", dash_code)
-        # NVS persistence + runtime apply for the stalk switch.
-        self.assertIn('prefs.putBool("stalk_nag", dashLegacyStalkNagSwitch);', self.dash)
-        self.assertIn('prefs.getBool("stalk_nag", false)', self.dash)
-        # Mode selector restored: Legacy yields to the stalk switch so only
-        # one NAG transmitter is ever live.
-        self.assertIn("nagSelected && !legacyStalkNag", self.dash)
-        # The defense_config GET emits both new flat keys (escaped form).
-        self.assertIn(',\\"stalk_nag\\":', self.dash)
+        # The defense_config GET emits the flat key (escaped form).
         self.assertIn(',\\"slew_rate_enabled\\":', self.dash)
 
-        # ── UI: toggle row, loader and saver (source + generated; the
-        # minifier strips attribute quotes, so the generated header is pinned
-        # with the bare id token — the jitter precedent) ──
-        self.assertIn('id="def-stalk-nag-tgl"', self.ui)
-        for surface in (self.ui, self.ui_gen):
-            self.assertIn("def-stalk-nag-tgl", surface)
-            self.assertIn("stalk_nag:snTgl&&snTgl.checked?'1':'0'", surface)
+        # ── UI: loader and saver ──
         load_fn = re.search(r"async function loadDefenseConfig\(\)\{.*?setText\('tb-exp'", self.ui, re.S)
         self.assertIsNotNone(load_fn)
         load_body = load_fn.group(0)
-        self.assertIn("d.stalk_nag", load_body)
         # Slew renders from its own GET key, never from the master's d.enabled.
         self.assertIn("tgl.checked=!!d.slew_rate_enabled", load_body)
         self.assertNotIn("tgl.checked=!!d.enabled", load_body)
@@ -3192,9 +3067,7 @@ class DashboardApiContractTests(unittest.TestCase):
 
         # ── Simulator mirrors the new GET/POST keys (beta07 lesson) ──
         for token in (
-            '"stalk_nag": STATE.stalk_nag,',
             '"slew_rate_enabled": STATE.hw3_slew,',
-            'STATE.stalk_nag = self.form_bool(form["stalk_nag"])',
             'STATE.hw3_slew = self.form_bool(form["hw3_slew"])',
         ):
             with self.subTest(simulator=token):
@@ -3249,10 +3122,11 @@ class DashboardApiContractTests(unittest.TestCase):
         version = self.version.strip()
         # Hard version pin (dual-CAN contract convention): an accidental
         # VERSION bump without the full release pass must fail loudly here.
-        self.assertEqual("2.10", version)
-        # VERSION accepts the project's two-part release form (1.10) and the
-        # existing three-part form used by older releases.
-        self.assertRegex(version, r"^\d+\.\d+(?:\.\d+)?$", f"VERSION file malformed: {version!r}")
+        self.assertEqual("3.0.0-rc.1", version)
+        # VERSION accepts the project's two-part release form (1.10), the
+        # existing three-part form, and a `-rc.N` prerelease used only on
+        # feature branches (the auto-tag workflow ignores those).
+        self.assertRegex(version, r"^\d+\.\d+(?:\.\d+)?(?:-rc\.\d+)?$", f"VERSION file malformed: {version!r}")
         # CHANGELOG must have a section for the current VERSION (VERSION ↔ CHANGELOG consistency,
         # so bumping VERSION without a CHANGELOG entry is caught). Version-agnostic by design:
         # this must not break on every release bump.

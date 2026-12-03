@@ -757,74 +757,55 @@ static void appJitterTick()
     dashJitterCtrl.recordTxResult(ok);
 }
 
-// v1.20.11 Legacy 0x045 bit27 clone DND tick (ported verbatim from the
-// dual-CAN 6.0.0-beta17 firmware, commit 7f24209) — status declaration, not
-// an action spoof: clones the latest native 0x45 off the single CAN bus
-// (the DAS/CH line), sets StW_Cond_Flt bit27, bumps the rolling counter and
-// re-CRCs, every 1500 ms while handsOnState is in the {2..5} window and
-// autopilotState > 3. Window hard-closes at 6+: the module never contests
-// the strike-out domain (see dash_legacy_045_bit27_clone.h). Permit family
-// = appJitterTick plus the clone switch and the JITTER procedure's
-// exclusive claim on 0x045 (StalkOwnedByJitter).
-static void appClone27Tick()
+// 3.0.0: Legacy right-wheel PRESS DND runtime gate — the single-CAN twin of
+// the dual-CAN 6.1.0-beta.12 t2canRightWheelPressTick. The engine rides the
+// native 0x045 stream. Its runtime gate is five conditions — bus online,
+// Legacy vehicle, anti-jerk procedure not running, Abort Guard not latched,
+// CAN transmitter ready — plus the engine's own switch. The FSD-injection
+// master switch, the defense master switch and the vehicle-OTA flag are
+// deliberately absent (the TX split). The press frames themselves go out in
+// mcpDashOnFrame, one beat behind the native frame.
+// This tick is the single writer of setRuntimeAllowed().
+static void appRightWheelPressTick()
 {
     const uint32_t now = millis();
-    dashLegacy045Clone27Ctrl.configure(dashClone27Dnd);
-
-    DashLegacy045Clone27Block gateBlock = DashLegacy045Clone27Block::None;
-    if (!canActive || !dashClone27Dnd)
-        gateBlock = DashLegacy045Clone27Block::Disabled;
+    // A plain flag, applied here on the CAN task so the engine has one owner.
+    dashRightWheelPressCtrl.configure(dashRightWheelPressEnabled);
+    const char *block = nullptr;
+    bool abortLatched = false;
+    if (!canOnline)
+        block = "bus_offline";
     else if (!dashLegacyHandlerActive())
-        gateBlock = DashLegacy045Clone27Block::NotLegacy;
+        block = "not_legacy";
     else if (dashJitterCtrl.procedureActive())
-        gateBlock = DashLegacy045Clone27Block::StalkOwnedByJitter;
-    else if (vehicleOtaActive)
-        gateBlock = DashLegacy045Clone27Block::OtaGuard;
+        block = "jitter_active";
     else if (dashHandler && !dashHandler->abortGuard.allowsInjection())
     {
-        // Single-CAN discipline (the handlers.h stalk-nag precedent): the
-        // abort guard only records a block when the module actually had a
-        // clone to send, so an idle bus does not inflate its counters.
-        if (dashLegacy045Clone27Ctrl.diag.inWindow &&
-            dashLegacy045Clone27Ctrl.diag.apGateOk &&
-            dashLegacy045Clone27Ctrl.diag.nativeSeen)
-            dashHandler->abortGuard.recordBlock(DashAbortGuardBlockPath::Legacy045Bit27Clone);
-        gateBlock = DashLegacy045Clone27Block::AbortGuard;
+        abortLatched = true;
+        block = "abort_guard";
     }
     else if (!appDriver)
-        gateBlock = DashLegacy045Clone27Block::TwaiUnavailable;
-
-    static uint32_t lastTwaiCheckMs = 0;
-    static bool twaiReady = true;
-    if (gateBlock == DashLegacy045Clone27Block::None &&
-        (lastTwaiCheckMs == 0 || now - lastTwaiCheckMs >= 100))
+        block = "twai_unavailable";
+    else
     {
-        lastTwaiCheckMs = now;
         TWAIDriver *twai = static_cast<TWAIDriver *>(appDriver.get());
-        twaiReady = twai->snapshotDiag().state == DashTwaiState::Running;
+        if (twai->snapshotDiag().state != DashTwaiState::Running)
+            block = "twai_unavailable";
     }
-    if (gateBlock == DashLegacy045Clone27Block::None && !twaiReady)
-        gateBlock = DashLegacy045Clone27Block::TwaiUnavailable;
-
-    const bool runtimeAllowed = gateBlock == DashLegacy045Clone27Block::None;
-    dashLegacy045Clone27Ctrl.setRuntimeAllowed(runtimeAllowed, gateBlock);
-    if (!runtimeAllowed)
-        return;
-
-    uint8_t data[8];
-    if (dashLegacy045Clone27Ctrl.nextFrame(now, data))
-    {
-        CanFrame f = {};
-        f.id = DashLegacy045Clone27::kCanId;
-        f.dlc = 8;
-        memcpy(f.data, data, 8);
-        f.bus = CAN_BUS_DEFAULT;
-        dashLegacy045Clone27Ctrl.diag.tx.recordAttempt(f.id, f.bus, f.dlc, f.data, now);
-        const bool ok = appDriver->send(f);
-        dashLegacy045Clone27Ctrl.diag.tx.recordResult(ok);
-        dashLegacy045Clone27Ctrl.recordTxResult(ok, now);
-        dashRecordCanFrame(f, ok ? 'T' : 'E');
-    }
+    dashRightWheelPressBlock = block;
+    // Single-CAN discipline: the guard's block counter moves only when a
+    // press was actually due — the engine switched on and armed, a live
+    // warning — and only on the rising edge.
+    static bool s_abortBlockRecorded = false;
+    const bool warningLive = dashRightWheelPressCtrl.diag.enabled &&
+                             !dashRightWheelPressCtrl.diag.disarmed &&
+                             dashRightWheelPressCtrl.diag.warningActive &&
+                             dashRightWheelPressCtrl.diag.apActive;
+    if (abortLatched && warningLive && !s_abortBlockRecorded)
+        dashHandler->abortGuard.recordBlock(DashAbortGuardBlockPath::Legacy045WheelPress);
+    s_abortBlockRecorded = abortLatched && warningLive;
+    dashRightWheelPressCtrl.setRuntimeAllowed(block == nullptr);
+    dashRightWheelPressCtrl.healTick(now);
 }
 #endif // ESP32_DASHBOARD
 
@@ -836,7 +817,7 @@ static void app_can_task(void *)
         bool processed = appLoop<TWAIDriver>();
 #ifdef ESP32_DASHBOARD
         appJitterTick();
-        appClone27Tick();
+        appRightWheelPressTick();
 #endif
 #ifdef DRIVER_T2CAN_DUAL
         t2canDrainSecondary();

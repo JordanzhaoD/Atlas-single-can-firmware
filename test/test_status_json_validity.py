@@ -10,8 +10,9 @@ text-grep contract cannot see quote pairing. This module:
    values and json.loads()es the result — a literal-punctuation bug now fails
    CI instead of a field session.
 2. Decompresses the DEPLOYED dashboard blob (DASH_HTML_GZ) and pins the
-   clone27 switch: present, and positioned above the NAG DND area (the
-   v2.10 relocation from Jordan's field feedback).
+   right-wheel press block: its switch, status bar and diagnostic grid are
+   present, positioned above the NAG cards (where the retired clone27 switch
+   sat since the v2.10 relocation).
 """
 
 import json
@@ -61,7 +62,7 @@ def _emulate(body: str) -> str:
             out.append("{}")
             continue
         m = re.fullmatch(r"j \+= [A-Za-z_][A-Za-z0-9_:]*\([^;]*\);", line)
-        if m:  # name-helper call (dashLegacy045Clone27StateName & co.)
+        if m:  # name-helper call
             out.append("x")
             continue
         m = re.fullmatch(r"j \+= [A-Za-z_][A-Za-z0-9_.>\[\]]+;", line)
@@ -95,13 +96,6 @@ class StatusJsonValidityTests(unittest.TestCase):
         payload = json.loads("{" + fragment.lstrip(",") + "}")
         self.assertIn(key, payload)
 
-    def test_clone27_diag_fragment_is_valid_json(self) -> None:
-        """v2.0.0 shipped the beta17 stray-quote bug here; it must never return."""
-        self._assert_valid(
-            "static void appendClone27DiagJson(String &j, unsigned long now)",
-            "clone27Diag",
-        )
-
     def test_wheel_dnd_diag_fragment_is_valid_json(self) -> None:
         """Control: the older wheel-DND appender stays valid too."""
         self._assert_valid(
@@ -109,30 +103,31 @@ class StatusJsonValidityTests(unittest.TestCase):
             "wheelDndDiag",
         )
 
+    def test_right_wheel_press_diag_fragment_is_valid_json(self) -> None:
+        self._assert_valid(
+            "static void appendRightWheelPressDiagJson(String &j, unsigned long now)",
+            "rightWheelPressDiag",
+        )
+
 
 class DeployedBlobContractTests(unittest.TestCase):
-    """The served page (decompressed DASH_HTML_GZ) must carry the clone27
-    switch, above the NAG DND area (v2.10 relocation)."""
+    """The served page (decompressed DASH_HTML_GZ) must carry the right-wheel
+    press DND block: its switch, its gate status bar and the 7 diagnostic grid
+    cells, above the NAG cards (where the retired clone27 switch used to sit)."""
 
     @classmethod
     def setUpClass(cls) -> None:
         cls.blob = _decompress_blob()
 
-    def test_clone27_toggle_exists_in_deployed_blob(self) -> None:
-        # The minifier strips attribute quotes (id=def-clone27-tgl), so pin
-        # the bare tokens, not the source markup form.
-        self.assertIn("def-clone27-tgl", self.blob)
-        self.assertIn("clone27_dnd:c27Tgl&&c27Tgl.checked?'1':'0',", self.blob)
-        self.assertIn("c27Tgl.checked=!!d.clone27_dnd", self.blob)
-
-    def test_clone27_toggle_sits_above_the_nag_dnd_area(self) -> None:
-        toggle = self.blob.index("def-clone27-tgl")
-        nag_area = self.blob.index("nag-mode-select")
-        self.assertLess(
-            toggle,
-            nag_area,
-            "clone27 switch must render above the NAG DND controls (v2.10 field fix)",
-        )
+    def test_right_wheel_press_block_is_in_the_blob_above_the_nag_cards(self) -> None:
+        for token in ("def-right-press-tgl", "rp-gate-bar", "rp-gate-text", "rp-hands-state",
+                      "rp-native-045", "rp-sequence-state", "rp-click-counts", "rp-echo-state",
+                      "rp-episode-state", "rp-blocked-reason"):
+            with self.subTest(token=token):
+                self.assertIn(token, self.blob)
+        self.assertNotIn("def-clone27-tgl", self.blob)
+        self.assertNotIn("def-stalk-nag-tgl", self.blob)
+        self.assertLess(self.blob.index("def-right-press-tgl"), self.blob.index("nag-mode-select"))
 
 
 if __name__ == "__main__":

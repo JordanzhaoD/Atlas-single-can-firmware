@@ -38,6 +38,7 @@ jobs:
           git ls-files '*.cpp' '*.h' '*.hpp' \
             ':!:include/web/mcp2515_dashboard_ui.h' \
             ':!:include/web/mcp2515_dashboard_ui.src.h' \
+            ':!:include/dash_legacy_wheel_045_press.h' \
             | xargs -r clang-format --dry-run --Werror --style=file
 
   python-tests:
@@ -67,14 +68,13 @@ jobs:
           - native_hw4
           - native_legacy
           - native_legacy_speed
-          - native_legacy_stalk_nag
-          - native_legacy_045_bit27_clone
           - native_abort_guard
           - native_helpers
           - native_twai
           - native_reactive_nag
           - native_epas_late_echo
           - native_wheel_dnd
+          - native_right_wheel_press
           - native_jitter
     steps:
       - uses: actions/checkout@v6

@@ -6,6 +6,95 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [3.0.0-rc.1] - 2026-11-26
+
+Release candidate for the first vehicle test of the Legacy right-wheel
+press DND. This step ports the engine from the dual-CAN 6.1.0-beta.12
+firmware, splits its transmit permission from the FSD injection master
+switch, and retires the bit27 clone and the 0x045 stalk NAG.
+
+### Added
+
+- **Legacy right-wheel press DND** (`include/dash_legacy_wheel_045_press.h`),
+  Legacy vehicles only, default off. The engine is a byte-identical copy of
+  the dual-CAN 6.1.0-beta.12 engine; CI pins the file by its SHA-256
+  `f1f7deb81303cc98b02ca1addbd0b55a169847fddb565ed8de67835a20ce8278` and
+  runs its 25 native test cases. Switch on the FSD Guard page;
+  `/defense_config` key `right_wheel_press`, NVS key `def_rwp`, settings
+  export/import key `defense.rightWheelPress`.
+- Trigger: hands-on state 3–6 or 9–10 while the AP state is 3–6. Hands-on
+  state 2 (the normal "hands off" state) never triggers.
+- Action: while a nag is active, every idle native `0x045` steering-wheel
+  frame is followed by one press frame — the native frame plus the centre
+  button (`data[4] |= 0x10`), the rolling counter incremented, CRC8-J1850
+  recomputed. At most 6 press frames per nag episode. No release frame is
+  sent: the vehicle's next native frame is the release. A new episode needs
+  the warning to be clear for 1.5 s first.
+- Self-protection: after 2 consecutive transmit failures the engine disarms
+  itself, self-heals after 0.8 s, at most 3 times per 60 s.
+- Known cost: each press pops up the centre-button menu on the vehicle's
+  screen; it disappears by itself after about 3–4 s.
+- The defense page has a status bar (switch off / blocked by a gate /
+  auto-disarmed after TX failures / button held / running) and a 7-row
+  diagnostic grid. `/status` reports the object `rightWheelPressDiag`: the
+  23 dual-CAN keys plus this firmware's own `runtimeBlock`, the gate code
+  the CAN task last wrote, empty while the engine may act.
+- **TX split.** The right-wheel press DND does not depend on the FSD
+  injection master switch, the FSD Guard master switch or the vehicle OTA
+  flag. It may transmit only when the bus is online (a frame within the
+  last 10 s), the vehicle is Legacy, the anti-jerk procedure is not
+  running, Abort Guard is not latched, and the CAN transmitter (TWAI) is
+  in the Running state. Everything else — FSD activation injection, speed
+  offset, the anti-jerk procedure, plugins — keeps following the FSD
+  injection master switch, unchanged.
+
+### Removed
+
+- **Legacy status-clone DND (the bit27 clone)**, introduced in v2.0.0 as a
+  verbatim port of the dual-CAN beta17. The same route was rejected on the
+  dual-CAN side: beta.06 produced a large number of vehicle warnings when
+  it was switched on. Replaced by the right-wheel press DND.
+- **0x045 stalk NAG (single Resume)**, introduced in v1.20.10. Its twin was
+  deleted wholesale on the dual-CAN side: a gesture that only interacts
+  without applying force accumulates, and the vehicle then judges a
+  strike-out. Replaced by the right-wheel press DND.
+- API fields gone: `/defense_config` `clone27_dnd` and
+  `legacy_045_bit27_clone`; `/defense_config` `stalk_nag`; `/status`
+  `clone27Diag`; the eight `stalk*` keys inside `/status` `builtInNag`;
+  settings export/import `clone27Dnd` and `stalkNag`.
+- After this step only two writers of `0x045` remain on the bus: the
+  anti-jerk procedure and the right-wheel press engine (plus the plugin
+  engine, which is the user's generic transmit channel).
+
+### Changed
+
+- The home page "module master switch" description now says the Legacy
+  right-wheel press DND is not affected by it and has its own switch on
+  the Guard page.
+- The Guard page "FSD Guard master switch" description was corrected to
+  what that switch actually controls: BanShield and the 0x3C2 wheel DND
+  switches; the right-wheel press DND and the slew limit each have their
+  own switch.
+
+### Upgrade notes
+
+- The stored switches of the two retired features (NVS keys `def_c27` and
+  `stalk_nag`) are wiped once at boot after the upgrade. A settings backup
+  that still carries the old keys imports without error and changes nothing.
+- Anyone who had one of the two retired switches on must turn the
+  right-wheel press switch on by hand; it is default off.
+
+### Status
+
+- This is a release candidate awaiting the vehicle test. It has not been
+  vehicle-verified; the vehicle result is written into this section after
+  the test, with its conditions (duration, state of the FSD injection
+  master switch).
+- The built-in NAG suppression (Off / A / B / C) is unchanged in this
+  candidate and is scheduled for removal in the next step of the 3.0.0
+  work. It no longer yields to the removed stalk NAG switch: on Legacy a
+  non-zero mode now enables the built-in path regardless of that switch.
+
 ## [2.10] - 2026-11-19
 
 Field hotfix after the first v2.0.0 in-vehicle upgrade: the defense page
